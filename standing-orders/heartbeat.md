@@ -4,8 +4,11 @@ This is the only file the heartbeat scheduled task reads. It is a fixed checklis
 
 ## 1. Apply pending console actions
 
-- Read `requests` where `status: pending`.
-- For each, perform the literal action it names (it was already validated when the console wrote it) and set `status: applied` with a timestamp. If it fails, set `status: failed` and record why — don't retry silently.
+Read `settings/general.mode` first — it gates this whole section, per `standing-orders.md`'s mode definitions:
+
+- **Off**: don't touch `requests` at all this cycle. Leave every pending request exactly as it is.
+- **Observe**: apply only requests whose `kind` has no external side effect — today that's `run-job` only (it just triggers Argus's own deterministic/reasoning steps, which separately re-check mode before doing anything external). Every other kind (`post-comment`, `approve-pr`, `create-work-item`, `reply-followup`, and anything else with a real-world effect) stays `pending` untouched — Observe means post or act on nothing, so these simply wait for Live, however long that takes. Don't mark them `failed`; they aren't failing, they're held.
+- **Live**: apply every pending request. For each, perform the literal action it names (it was already validated when the console wrote it) and set `status: applied` with a timestamp. If it fails, set `status: failed` and record why — don't retry silently.
 
 ## 2. Ping every bound capability
 
