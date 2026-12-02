@@ -63,7 +63,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .brand svg{flex:none}
 .brand .wordmark{font-family:var(--font-display);font-size:20px;letter-spacing:.04em;color:var(--ivory)}
 .brand .wordmark em{color:var(--brass);font-style:normal}
-.brand .sub{font-size:10px;color:var(--ivory-faint);letter-spacing:.02em;margin-top:1px}
+.brand .sub{font-size:11px;color:var(--ivory-faint);letter-spacing:.02em;margin-left:2px}
 .top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .pill{
   display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
@@ -215,10 +215,8 @@ input[type=text],select{
         <ellipse cx="13" cy="13" rx="7" ry="4.2" stroke="#c7a159" stroke-width="1.3"/>
         <circle cx="13" cy="13" r="2.1" fill="#c7a159"/>
       </svg>
-      <div>
-        <div class="wordmark">ARG<em>U</em>S</div>
-        <div class="sub">by Jake Hayes · a Foreman project</div>
-      </div>
+      <div class="wordmark">ARG<em>U</em>S</div>
+      <span class="sub">by Jake Hayes</span>
     </div>
     <div class="top-right">
       <span class="pill" id="modePill"><span class="dot"></span><span id="modePillText">—</span></span>
@@ -516,43 +514,64 @@ VIEWS.inbox = function(main){
   const list = document.createElement('div');
   list.className = 'row-list';
   main.appendChild(list);
+  const closedWrap = document.createElement('details');
+  closedWrap.style.marginTop = '16px';
+  main.appendChild(closedWrap);
 
   function render(){
-    const open = state.findings.filter(f=>f.status!=='done');
+    const open = state.findings.filter(f=>f.status!=='done' && f.status!=='dismissed');
+    const closed = state.findings.filter(f=>f.status==='done' || f.status==='dismissed');
     if(!open.length){
       list.innerHTML = `<div class="empty">Nothing in the inbox. Argus will drop findings here as jobs run.</div>`;
-      return;
+    } else {
+      list.innerHTML = open
+        .sort((a,b)=> (b.createdAt||'').localeCompare(a.createdAt||''))
+        .map(f => `
+        <div class="item" data-id="${f.id}">
+          <div class="item-head">
+            <span class="item-title">${escapeHtml(f.title)}</span>
+            <span class="chip ${f.severity||'info'}">${escapeHtml(f.severity||'info')}</span>
+          </div>
+          <div class="item-meta">${escapeHtml(f.source||'')} · ${timeAgo(f.createdAt)} ${f.status==='snoozed'?`· snoozed until ${timeAgo(f.snoozeUntil)}`:''}</div>
+          <div class="item-body">${escapeHtml(f.body||'')}</div>
+          <div class="item-actions">
+            <button class="btn primary" data-act="done">Mark done</button>
+            <button class="btn" data-act="snooze">Snooze 1d</button>
+            <button class="btn" data-act="dismiss">Dismiss</button>
+          </div>
+        </div>
+      `).join('');
     }
-    list.innerHTML = open
-      .sort((a,b)=> (b.createdAt||'').localeCompare(a.createdAt||''))
-      .map(f => `
-      <div class="item" data-id="${f.id}">
-        <div class="item-head">
-          <span class="item-title">${escapeHtml(f.title)}</span>
-          <span class="chip ${f.severity||'info'}">${escapeHtml(f.severity||'info')}</span>
-        </div>
-        <div class="item-meta">${escapeHtml(f.source||'')} · ${timeAgo(f.createdAt)} ${f.status==='snoozed'?`· snoozed until ${timeAgo(f.snoozeUntil)}`:''}</div>
-        <div class="item-body">${escapeHtml(f.body||'')}</div>
-        <div class="item-actions">
-          <button class="btn primary" data-act="done">Mark done</button>
-          <button class="btn" data-act="snooze">Snooze 1d</button>
-          <button class="btn" data-act="dismiss">Dismiss</button>
-        </div>
-      </div>
-    `).join('');
+    closedWrap.innerHTML = `<summary style="cursor:pointer;color:var(--ivory-faint);font-size:12px">Closed (${closed.length})</summary>` +
+      (closed.length ? `<div class="row-list" style="margin-top:10px">${closed
+        .sort((a,b)=> (b.closedAt||'').localeCompare(a.closedAt||''))
+        .map(f=>`
+        <div class="item" data-id="${f.id}" style="opacity:.7">
+          <div class="item-head">
+            <span class="item-title">${escapeHtml(f.title)}</span>
+            <span class="chip ${f.status==='done'?'ok':'unbound'}">${escapeHtml(f.status)}</span>
+          </div>
+          <div class="item-meta">closed ${timeAgo(f.closedAt)}</div>
+          <div class="item-actions"><button class="btn" data-act="reopen">Reopen</button></div>
+        </div>`).join('')}</div>` : '');
   }
-  list.addEventListener('click', async (e)=>{
+  function onAction(e){
     const btn = e.target.closest('button[data-act]');
     if(!btn) return;
     const id = btn.closest('.item').dataset.id;
     const ref = db.doc('findings/'+id);
-    try{
-      if(btn.dataset.act==='done') await ref.update({status:'done', closedAt:new Date().toISOString()});
-      if(btn.dataset.act==='dismiss') await ref.update({status:'dismissed', closedAt:new Date().toISOString()});
-      if(btn.dataset.act==='snooze') await ref.update({status:'snoozed', snoozeUntil:new Date(Date.now()+86400000).toISOString()});
-      toast('Updated.');
-    }catch(err){ toast('Could not update — '+err.code); }
-  });
+    (async()=>{
+      try{
+        if(btn.dataset.act==='done') await ref.update({status:'done', closedAt:new Date().toISOString()});
+        if(btn.dataset.act==='dismiss') await ref.update({status:'dismissed', closedAt:new Date().toISOString()});
+        if(btn.dataset.act==='snooze') await ref.update({status:'snoozed', snoozeUntil:new Date(Date.now()+86400000).toISOString()});
+        if(btn.dataset.act==='reopen') await ref.update({status:'open', closedAt:null, snoozeUntil:null});
+        toast('Updated.');
+      }catch(err){ toast('Could not update — '+err.code); }
+    })();
+  }
+  list.addEventListener('click', onAction);
+  closedWrap.addEventListener('click', onAction);
   render();
   return subscribeFor(['findings'], render);
 };
