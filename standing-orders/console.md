@@ -24,3 +24,5 @@ Two kinds of action, and the distinction matters — don't blur them:
 ## Modes shown in the UI
 
 Off / Observe / Live, per `standing-orders.md`. In Observe, every section still renders fully — only the "applied" side of deferred actions doesn't happen.
+
+Live doesn't apply every job's deferred actions uniformly — each job also carries its own `liveEnabled` flag (Settings → Jobs tab, a per-job toggle), defaulting to off. A deferred request only goes out when the global mode is Live **and** the job that owns it has `liveEnabled: true`; otherwise it queues exactly as in Observe. `run-job` requests are the one exception — they have no external effect, so they apply whenever mode isn't Off, regardless of any job's `liveEnabled`. A request the console writes from the Reviews tab carries the owning review's `jobId` so this can be checked.
