@@ -40,6 +40,7 @@ body{
   line-height:1.5;
   padding-left:max(0px, env(safe-area-inset-left,0px));
   padding-right:max(0px, env(safe-area-inset-right,0px));
+  padding-bottom:calc(58px + max(8px, env(safe-area-inset-bottom,0px)));
 }
 h1,h2,h3,.display{font-family:var(--font-display)}
 .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
@@ -73,17 +74,22 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
 .heartbeat-note{font-size:12px;color:var(--ivory-faint)}
 
-.conn-strip{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 max(16px,env(safe-area-inset-left,0px)) 12px}
-.conn-chip{
-  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;
-  font-size:11px;font-weight:500;border:1px solid var(--hairline);background:var(--obsidian-2);color:var(--ivory-soft)
+.conn-bar{
+  position:fixed;left:0;right:0;bottom:0;z-index:12;
+  display:flex;gap:8px;align-items:center;overflow-x:auto;
+  padding:8px max(16px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:var(--obsidian-1);border-top:1px solid var(--hairline)
 }
-.conn-chip .dot{width:7px;height:7px;border-radius:50%}
-.conn-chip.ok .dot{background:var(--good)}
-.conn-chip.down .dot{background:var(--bad)}
-.conn-chip.degraded .dot{background:var(--warn)}
-.conn-chip.unbound .dot{background:var(--muted);opacity:.5}
-.conn-chip.unknown .dot{background:var(--muted)}
+.conn-icon{
+  flex:none;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--hairline);background:var(--obsidian-2);color:var(--muted)
+}
+.conn-icon svg{width:17px;height:17px}
+.conn-icon.ok{color:var(--good);background:var(--good-bg);border-color:transparent}
+.conn-icon.down{color:var(--bad);background:var(--bad-bg);border-color:transparent}
+.conn-icon.degraded{color:var(--warn);background:var(--warn-bg);border-color:transparent}
+.conn-icon.unbound{color:var(--muted);opacity:.45}
+.conn-icon.unknown{color:var(--ivory-faint)}
 
 /* ---------- tab strip ---------- */
 nav.tabs{
@@ -170,7 +176,7 @@ input[type=text],select{
 }
 .mode-opt.selected{border-color:var(--brass-soft);background:var(--brass-glow);color:var(--brass)}
 .toast{
-  position:fixed;bottom:max(16px,env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);
+  position:fixed;bottom:calc(58px + max(16px,env(safe-area-inset-bottom,0px)));left:50%;transform:translateX(-50%);
   background:var(--obsidian-3);border:1px solid var(--brass-soft);color:var(--ivory);
   padding:9px 16px;border-radius:8px;font-size:13px;z-index:50;opacity:0;pointer-events:none;
   transition:opacity .2s
@@ -199,11 +205,11 @@ input[type=text],select{
       <span class="heartbeat-note" id="heartbeatNote">last heartbeat: —</span>
     </div>
   </div>
-  <div class="conn-strip" id="connStrip"></div>
   <nav class="tabs" id="tabStrip"></nav>
 </header>
 
 <main id="main"></main>
+<div class="conn-bar" id="connBar"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -226,6 +232,18 @@ const CAPABILITIES = [
   {id:'mail-chat',    label:'Mail & Chat',  desc:'Email + chat read access, for follow-up tracking', typical:'Outlook/Teams, Gmail/Slack'},
   {id:'facilities',   label:'Facilities',   desc:'Ticketing outside the dev stack (optional)', typical:'FMX or similar'},
 ];
+
+const SVG_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
+const CAP_ICONS = {
+  'code-host':    SVG_OPEN+'<line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>',
+  'work-tracker': SVG_OPEN+'<rect x="6" y="4" width="12" height="16" rx="1.5"></rect><path d="M9 4V3h6v1"></path><path d="M9 13l2 2 4-4"></path></svg>',
+  'sql.prod':     SVG_OPEN+'<ellipse cx="12" cy="5" rx="7" ry="2.5"></ellipse><path d="M5 5v14c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5"></path><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"></path></svg>',
+  'sql.test':     SVG_OPEN+'<ellipse cx="12" cy="5" rx="7" ry="2.5" stroke-dasharray="2.5 2.5"></ellipse><path d="M5 5v14c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5" stroke-dasharray="2.5 2.5"></path><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5" stroke-dasharray="2.5 2.5"></path></svg>',
+  'bi-model':     SVG_OPEN+'<path d="M4 20V10"></path><path d="M12 20V4"></path><path d="M20 20v-7"></path></svg>',
+  'scheduler':    SVG_OPEN+'<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg>',
+  'mail-chat':    SVG_OPEN+'<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>',
+  'facilities':   SVG_OPEN+'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z"></path></svg>',
+};
 
 const JOB_CATALOG = [
   {id:'proposed-item-readiness', name:'Proposed-item readiness', dependsOn:['work-tracker'],
@@ -347,10 +365,13 @@ function renderHeartbeatNote(){
     : 'last heartbeat: never run yet';
 }
 function renderConnStrip(){
-  const el = document.getElementById('connStrip');
+  const el = document.getElementById('connBar');
+  if(!el) return;
   el.innerHTML = CAPABILITIES.map(cap => {
     const cs = state.connectorStatus.get(cap.id) || {status:'unknown'};
-    return `<span class="conn-chip ${cs.status}"><span class="dot"></span>${escapeHtml(cap.label)}</span>`;
+    const checked = cs.lastCheckedAt ? ', checked '+timeAgo(cs.lastCheckedAt) : ', never checked';
+    const title = `${cap.label}: ${cap.desc} — ${cs.status}${checked}`;
+    return `<span class="conn-icon ${cs.status}" title="${escapeHtml(title)}">${CAP_ICONS[cap.id]}</span>`;
   }).join('');
 }
 
