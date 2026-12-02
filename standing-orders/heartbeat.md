@@ -1,0 +1,48 @@
+# Heartbeat — the deterministic playbook
+
+This is the only file the heartbeat scheduled task reads. It is a fixed checklist, not a conversation: every step below is a plain capability call and a comparison, never a judgment call. If you find yourself about to reason beyond what's written here, stop — that belongs in a reasoning-pass file instead.
+
+## 1. Apply pending console actions
+
+- Read `requests` where `status: pending`.
+- For each, perform the literal action it names (it was already validated when the console wrote it) and set `status: applied` with a timestamp. If it fails, set `status: failed` and record why — don't retry silently.
+
+## 2. Ping every bound capability
+
+- For each capability in `settings.capabilityMap` with `status: bound`, call its `pingTool` (or cheapest equivalent read, e.g. a trivial `SELECT 1` for a SQL capability, a "list my repos" call for a code host).
+- Write the result to `connectorStatus`: `ok` on success, `down` on error/timeout, with `lastError` and `lastCheckedAt` set either way.
+- On a transition into `down`, open (or refresh) a `degraded-capability` finding naming the capability and which jobs it affects (`job_state` entries listing it in `dependsOn`). On a transition back to `ok`, close that finding.
+- A capability with `status: unbound` is not pinged — leave `connectorStatus` for it as `unbound`, not `unknown`/`down`.
+
+## 3. Refresh cursors and flag deltas
+
+For each job in `job_state` whose cadence is due this cycle, and whose every `dependsOn` capability is currently `bound` and not `down`:
+
+Cursors are never time-window comparisons (`updatedAt` ranges, "stuff since last run") — the ~15-minute cron dispatch jitter makes a window-based check both miss things (a job fires a few minutes late and a delta that landed just before the window opened falls outside it) and double-count things (overlapping windows across two runs). Every cursor below is instead a **state fingerprint**: something that either changed or didn't, independent of exactly when the heartbeat happened to fire.
+
+**Work-tracker items** (Proposed-item readiness, Quality Gate & Deliveries, Resolved Handoff Check): cursor is `{itemId: rev}` for every item currently in the job's scope (e.g. every Proposed CR/Story for the first job). `rev` is the work-tracker's monotonic revision counter, not `ChangedDate` — a revision number can only go up, so it's immune to clock skew and jitter in a way a timestamp comparison isn't. Compare today's scope against the stored map:
+  - An id present today that wasn't in the stored map → new → `needsReasoning: true`, add to `changedIds`.
+  - An id whose `rev` increased → changed → `needsReasoning: true`, add to `changedIds`.
+  - An id that was in the stored map but isn't in today's scope (moved to a different state, closed, etc.) → just drop it from the cursor; that's not this job's delta to raise.
+  - Write the full refreshed `{itemId: rev}` map back as the new cursor regardless of whether anything changed.
+
+**PRs** (PR Review Sweep, Own Open PRs): cursor is `{prId: {headSha, humanCommentCount, reviewStateHash}}` per open PR in scope. `humanCommentCount` counts only comments from non-bot authors — exclude known automated logins (CI bots, dependabot, the Codex/automated-review account) by login pattern before counting, so a bot-only status comment never trips a delta on its own. `reviewStateHash` is a cheap hash of each reviewer's current state (approved/changes-requested/commented/pending) so a review-state flip is caught even with no new comment. Compare per PR:
+  - `headSha` changed → code changed → delta.
+  - `humanCommentCount` increased → delta.
+  - `reviewStateHash` changed → delta.
+  - Otherwise → no delta; still refresh the stored values (they may be unchanged, which is fine).
+  - A PR no longer in scope (merged/closed) drops from the cursor the same way as above.
+
+**Critical Program Health**: no cursor at all. It's already a cheap, single live threshold query every cycle per the job catalog — "did it change" isn't the relevant question, so skip delta-detection for this job entirely and let its own cadence (every 2h) decide when it runs.
+
+**First-ever run for any job** (no stored cursor yet): there's nothing to compare against, so treat every in-scope item as new — set `needsReasoning: true` and `changedIds` to the full scope. This needs no special-casing in the logic above; an empty/missing stored map naturally makes every id look "new."
+
+**Efficiency note**: always write `changedIds` (the specific ids that triggered the delta), not just the boolean. The reasoning pass that picks this up should re-examine only those ids, not re-fetch and re-read the job's entire scope.
+
+If `needsReasoning` is set true by the above, leave it set for the next reasoning-pass session to pick up and clear.
+
+## 4. Prune and refresh
+
+- Delete `runs` entries older than ~90 days.
+- Refresh `scheduledTasksCache` from `list_scheduled_tasks` (one cheap call).
+- Write a `runs` entry for this heartbeat itself: what was applied, what was pinged, which jobs got flagged, nothing more.

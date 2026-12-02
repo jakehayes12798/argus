@@ -1,0 +1,16 @@
+# Real, environment-specific capability bindings — never commit this.
+# It's the only file allowed to contain literal MCP tool prefixes, org names,
+# or anything else that identifies a specific employer's systems.
+config/connector-map.md
+
+# Real, environment-specific house-rule content (ADO field names, service
+# account names, classification schemes, which local skills to invoke).
+# The generic process lives in standing-orders/; only the *.local.md files
+# here hold anything employer-specific, and only these are gitignored —
+# the *.example.md files next to them are committed as templates.
+config/policies/*.local.md
+
+# Local scratch/output
+*.local.md
+.DS_Store
+Thumbs.db
