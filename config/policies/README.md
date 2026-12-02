@@ -17,3 +17,4 @@ Delete or rewrite the `*.local.md` files for the new employer's actual rules (ne
 - `connector-map.local.md` lives one level up, at `config/connector-map.md` (tool bindings — see `docs/capabilities.md`).
 - `ado-ticket-rules.local.md` / `.example.md` — real house rules for creating and transitioning work-tracker items.
 - `handoff-checklist.local.md` / `.example.md` — real rules for what a Resolved-bound item's handoff must contain.
+- `code-host-scope.local.md` / `.example.md` — real org/login and PR scope for Own Open PRs and PR Review Sweep.

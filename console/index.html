@@ -274,7 +274,7 @@ const JOB_CATALOG = [
     det:'List Ready-state items, diff last-changed', reasoning:'Go / Fix first / Ask verdict; start delivery on Go', freq:'Daily'},
   {id:'delivery-nudge', name:'Delivery nudge', dependsOn:[], cadence:'none',
     det:'Check branch/PR activity + stop-rule conditions', reasoning:'Word a nudge, or escalate to Ask', freq:'Every heartbeat (active deliveries only)'},
-  {id:'pr-review-sweep', name:'PR Review Sweep', dependsOn:['code-host'], cadence:'every_heartbeat',
+  {id:'pr-review-sweep', name:'PR Review Sweep', dependsOn:['code-host'], cadence:'none',
     det:'Diff updatedAt / head SHA / comment count vs cursor', reasoning:'Full review; Go / Fix / Ask verdict', freq:'Mid-morning & mid-afternoon'},
   {id:'own-open-prs', name:'Own Open PRs', dependsOn:['code-host'], cadence:'every_heartbeat',
     det:'New-comment count, behind-by-commits, reviewer/approval state, automated-review clearance', reasoning:'Reply, fix clear defects, update stale branch', freq:'Daily reasoning pass'},

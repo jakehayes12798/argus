@@ -24,9 +24,9 @@ Every `job_state` doc carries a `cadence` field — this is the only thing that 
 
 - `"every_heartbeat"` — due every cycle this section runs.
 - `"every_2h"` — due if `lastRunAt` is null or at least ~110 minutes have passed (small buffer under 2h for dispatch jitter).
-- `"none"` — **never** due. No cursor/delta procedure exists for this job yet; skip it with reason "no retrieval procedure implemented yet" and move on. Today that's `delivery-nudge`, `deploy-readiness`, `daily-sweep`, `daily-digest`, `weekly-summary`, `heartbeat` itself.
+- `"none"` — **never** due. No cursor/delta procedure exists for this job yet (or, for a PR job, no real scope is currently defined — see the PR rule below); skip it with the specific reason and move on. Today that's `delivery-nudge`, `deploy-readiness`, `daily-sweep`, `daily-digest`, `weekly-summary`, `heartbeat` itself, and `pr-review-sweep` (real scope is currently empty — no PR anywhere has a human review-requested; re-enable once that changes).
 
-As of this writing, the jobs with a real procedure below (and `cadence: "every_heartbeat"`) are: `proposed-item-readiness`, `quality-gate-deliveries`, `resolved-handoff-check` (the work-tracker rule), and `pr-review-sweep`, `own-open-prs` (the PR rule). `critical-program-health` (`cadence: "every_2h"`) has its own rule further down. Do not skip any of these five with "no retrieval procedure" — that reason only applies to the `cadence: "none"` jobs listed above. For a job whose `cadence` is due, also confirm every `dependsOn` capability is currently `bound`, `enabled`, and not `down` before running its rule:
+As of this writing, the jobs with a real procedure below (and `cadence: "every_heartbeat"`) are: `proposed-item-readiness`, `quality-gate-deliveries`, `resolved-handoff-check` (the work-tracker rule), and `own-open-prs` (the PR rule). `critical-program-health` (`cadence: "every_2h"`) has its own rule further down. Do not skip any of these four with "no retrieval procedure" — that reason only applies to the `cadence: "none"` jobs listed above. For a job whose `cadence` is due, also confirm every `dependsOn` capability is currently `bound`, `enabled`, and not `down` before running its rule:
 
 Cursors are never time-window comparisons (`updatedAt` ranges, "stuff since last run") — the ~15-minute cron dispatch jitter makes a window-based check both miss things (a job fires a few minutes late and a delta that landed just before the window opened falls outside it) and double-count things (overlapping windows across two runs). Every cursor below is instead a **state fingerprint**: something that either changed or didn't, independent of exactly when the heartbeat happened to fire.
 
@@ -36,12 +36,13 @@ Cursors are never time-window comparisons (`updatedAt` ranges, "stuff since last
   - An id that was in the stored map but isn't in today's scope (moved to a different state, closed, etc.) → just drop it from the cursor; that's not this job's delta to raise.
   - Write the full refreshed `{itemId: rev}` map back as the new cursor regardless of whether anything changed.
 
-**PRs** (PR Review Sweep, Own Open PRs): cursor is `{prId: {headSha, humanCommentCount, reviewStateHash}}` per open PR in scope. `humanCommentCount` counts only comments from non-bot authors — exclude known automated logins (CI bots, dependabot, the Codex/automated-review account) by login pattern before counting, so a bot-only status comment never trips a delta on its own. `reviewStateHash` is a cheap hash of each reviewer's current state (approved/changes-requested/commented/pending) so a review-state flip is caught even with no new comment. Compare per PR:
-  - `headSha` changed → code changed → delta.
-  - `humanCommentCount` increased → delta.
-  - `reviewStateHash` changed → delta.
-  - Otherwise → no delta; still refresh the stored values (they may be unchanged, which is fine).
-  - A PR no longer in scope (merged/closed) drops from the cursor the same way as above.
+**PRs** (PR Review Sweep, Own Open PRs): the exact scope for each (which org, whose PRs count as "own," what counts as a review request) is environment-specific — read it from `config/policies/code-host-scope.md`'s (or its `.local.md` override's) "Deterministic scope" section, never assume a generic "all open PRs" without confirming real volume first. A job with no real scope defined yet (its local policy file says so explicitly) is simply skipped, same as a `cadence: "none"` job — don't invent a fallback scope.
+
+This cursor is two-staged on purpose: computing `headSha`/comment-count/review-state per PR needs several extra calls each, so never do that for every PR in scope every cycle — that gets expensive fast once scope is more than a handful of PRs. Instead:
+  1. One cheap list/search call returns every in-scope PR's `updated_at` (or equivalent "last touched" field) in a single round-trip. Cursor stage one is `{prId: updatedAt}`.
+  2. Compare against the stored stage-one map: a PR that's new, or whose `updatedAt` moved, is the only kind that gets the expensive per-PR hydration (`headSha`, `humanCommentCount` — non-bot authors only, excluding known automated logins like CI bots, dependabot, the Codex/automated-review account — and `reviewStateHash`, a cheap hash of each reviewer's current state). Store that as stage two: `{prId: {headSha, humanCommentCount, reviewStateHash}}`.
+  3. Only a PR that got hydrated this cycle can trigger a delta, and only if its hydrated values actually differ from last time it was hydrated (a PR can have `updatedAt` bump from something irrelevant, e.g. a label change) — `headSha` changed, `humanCommentCount` increased, or `reviewStateHash` changed.
+  4. Write both stage maps back for every PR still in scope regardless of whether anything changed; a PR no longer in scope (merged/closed) drops from both.
 
 **Critical Program Health**: no cursor at all. It's already a cheap, single live threshold query every cycle per the job catalog — "did it change" isn't the relevant question, so skip delta-detection for this job entirely and let its own cadence (every 2h) decide when it runs.
 
