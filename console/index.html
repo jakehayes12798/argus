@@ -577,29 +577,42 @@ VIEWS.inbox = function(main){
 };
 
 VIEWS.reviews = function(main){
-  viewHeader(main, 'Reviews', 'PR verdicts. Actions here queue a request for the next review pass to apply.');
+  viewHeader(main, 'Reviews', 'PR and work-item verdicts. Actions here queue a request for the next pass to apply.');
   const list = document.createElement('div');
   list.className = 'row-list';
   main.appendChild(list);
 
+  function headFor(r){
+    if(r.kind==='work-item'){
+      const link = /^https:\/\//.test(r.workItemUrl||'') ? escapeHtml(r.workItemUrl) : '#';
+      return `<span class="item-title">${escapeHtml(r.workItemType||'Item')} <a href="${link}" target="_blank" rel="noopener">#${escapeHtml(String(r.workItemId||''))}</a> — ${escapeHtml(r.title||'')}</span>`;
+    }
+    return `<span class="item-title">${escapeHtml(r.repo||'')} — <a href="${/^https:\/\//.test(r.prUrl||'')?escapeHtml(r.prUrl):'#'}" target="_blank" rel="noopener">PR</a></span>`;
+  }
+  function actionsFor(r){
+    if(r.kind==='work-item'){
+      const primary = r.fieldEdit ? `<button class="btn primary" data-act="write-work-item-field">Apply handoff doc</button>`
+                                   : `<button class="btn primary" data-act="post-comment">Post comment</button>`;
+      return `${primary}<button class="btn" data-act="skip">Skip</button>`;
+    }
+    return `<button class="btn primary" data-act="approve-pr">Approve</button>
+      <button class="btn" data-act="post-comment">Post comment</button>
+      <button class="btn" data-act="skip">Skip</button>`;
+  }
   function render(){
     if(!state.reviews.length){
-      list.innerHTML = `<div class="empty">No reviews yet — PR Review Sweep hasn't found anything to look at.</div>`;
+      list.innerHTML = `<div class="empty">No reviews yet — nothing's turned up anything to look at.</div>`;
       return;
     }
     list.innerHTML = state.reviews.map(r => `
       <div class="item" data-id="${r.id}">
         <div class="item-head">
-          <span class="item-title">${escapeHtml(r.repo||'')} — <a href="${/^https:\/\//.test(r.prUrl||'')?escapeHtml(r.prUrl):'#'}" target="_blank" rel="noopener">PR</a></span>
+          ${headFor(r)}
           <span class="chip ${r.verdict||'ask'}">${escapeHtml(r.verdict||'pending')}</span>
         </div>
         <div class="item-meta">updated ${timeAgo(r.updatedAt)}</div>
         <div class="item-body">${escapeHtml(r.draftComments||'')}</div>
-        <div class="item-actions">
-          <button class="btn primary" data-act="approve-pr">Approve</button>
-          <button class="btn" data-act="post-comment">Post comment</button>
-          <button class="btn" data-act="skip">Skip</button>
-        </div>
+        <div class="item-actions">${actionsFor(r)}</div>
       </div>
     `).join('');
   }
@@ -617,7 +630,7 @@ VIEWS.reviews = function(main){
       await db.collection('requests').add({
         kind:btn.dataset.act, refId:id, jobId:review.jobId||null, payload:{}, createdAt:new Date().toISOString(), status:'pending'
       });
-      toast('Queued — the next reasoning pass will apply this.');
+      toast('Queued — the next pass will apply this.');
     }catch(err){ toast('Could not queue — '+err.code); }
   });
   render();

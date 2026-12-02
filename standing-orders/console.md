@@ -7,7 +7,7 @@ What the Argus console (a Claude Artifact) renders, and what it writes. Not re-r
 - `settings` → Overview status line, Settings tab fields, Connectors panel.
 - `connectorStatus` → Overview connector-health strip, Connectors panel detail.
 - `findings` → Inbox.
-- `reviews` → Reviews tab.
+- `reviews` → Reviews tab. Each doc carries `kind: 'pr'|'work-item'` — a PR review renders the existing repo/PR-link/Approve layout; a work-item review (`workItemId`, `workItemType`, `workItemUrl`, `title`, `verdict: go|fix|ask`, `draftComments`, optional `fieldEdit` for a drafted field write like Handoff Documentation) renders as "{Type} #{id} — {title}" with "Apply handoff doc" in place of "Approve" when `fieldEdit` is set, else "Post comment". Both kinds share the same verdict chip classes (`go`/`fix`/`ask`) and the same Skip/queue-a-request mechanics below.
 - `runs` → History (filterable; shows `jobsSkipped` reasons inline).
 - `digests` → Reports / Overview digest list.
 - `programs` → Overview critical-program lights.
