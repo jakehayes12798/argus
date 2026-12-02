@@ -10,16 +10,17 @@ Read `settings/general.mode` first — it gates this whole section, per `standin
 - **Observe**: apply only requests whose `kind` has no external side effect — today that's `run-job` only (it just triggers Argus's own deterministic/reasoning steps, which separately re-check mode before doing anything external). Every other kind (`post-comment`, `approve-pr`, `create-work-item`, `reply-followup`, and anything else with a real-world effect) stays `pending` untouched — Observe means post or act on nothing, so these simply wait for Live, however long that takes. Don't mark them `failed`; they aren't failing, they're held.
 - **Live**: apply every pending request. For each, perform the literal action it names (it was already validated when the console wrote it) and set `status: applied` with a timestamp. If it fails, set `status: failed` and record why — don't retry silently.
 
-## 2. Ping every bound capability
+## 2. Ping every bound, enabled capability
 
-- For each capability in `settings.capabilityMap` with `status: bound`, call its `pingTool` (or cheapest equivalent read, e.g. a trivial `SELECT 1` for a SQL capability, a "list my repos" call for a code host).
+- For each capability in `capabilityMap` with `status: bound` AND `enabled` not `false`, call its `pingTool` (or cheapest equivalent read, e.g. a trivial `SELECT 1` for a SQL capability, a "list my repos" call for a code host).
 - Write the result to `connectorStatus`: `ok` on success, `down` on error/timeout, with `lastError` and `lastCheckedAt` set either way.
 - On a transition into `down`, open (or refresh) a `degraded-capability` finding naming the capability and which jobs it affects (`job_state` entries listing it in `dependsOn`). On a transition back to `ok`, close that finding.
 - A capability with `status: unbound` is not pinged — leave `connectorStatus` for it as `unbound`, not `unknown`/`down`.
+- A capability with `status: bound` but `enabled: false` is not pinged either — write `connectorStatus: disabled` and clear `lastError` (it isn't failing, it's off). The binding itself (`toolPrefix`, `pingTool`, `provider`) stays untouched, so re-enabling it needs no reconfiguration.
 
 ## 3. Refresh cursors and flag deltas
 
-For each job in `job_state` whose cadence is due this cycle, and whose every `dependsOn` capability is currently `bound` and not `down`:
+For each job in `job_state` whose cadence is due this cycle, and whose every `dependsOn` capability is currently `bound`, `enabled`, and not `down`:
 
 Cursors are never time-window comparisons (`updatedAt` ranges, "stuff since last run") — the ~15-minute cron dispatch jitter makes a window-based check both miss things (a job fires a few minutes late and a delta that landed just before the window opened falls outside it) and double-count things (overlapping windows across two runs). Every cursor below is instead a **state fingerprint**: something that either changed or didn't, independent of exactly when the heartbeat happened to fire.
 
@@ -48,4 +49,4 @@ If `needsReasoning` is set true by the above, leave it set for the next reasonin
 
 - Delete `runs` entries older than ~90 days.
 - Refresh `scheduledTasksCache` from `list_scheduled_tasks` (one cheap call).
-- Write a `runs` entry for this heartbeat itself: what was applied, what was pinged, which jobs got flagged, nothing more.
+- Write a `runs` entry for this heartbeat itself: what was applied, what was pinged, which jobs got flagged, nothing more. Include `modelUsed` and `toolCallCount` (a plain count of every tool call this run made, pings included) — not a token count (no session can see its own real token cost), but a cheap, honest proxy for relative cost between runs, visible in the console's History tab.

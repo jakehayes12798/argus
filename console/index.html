@@ -88,7 +88,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .conn-icon.ok{color:var(--good);background:var(--good-bg);border-color:transparent}
 .conn-icon.down{color:var(--bad);background:var(--bad-bg);border-color:transparent}
 .conn-icon.degraded{color:var(--warn);background:var(--warn-bg);border-color:transparent}
-.conn-icon.unbound{color:var(--muted);opacity:.45}
+.conn-icon.unbound,.conn-icon.disabled{color:var(--muted);opacity:.45}
 .conn-icon.unknown{color:var(--ivory-faint)}
 
 /* ---------- tab strip ---------- */
@@ -111,7 +111,7 @@ nav.tabs a.active .badge{background:var(--brass-glow);color:var(--brass)}
 /* ---------- main ---------- */
 main{
   padding:20px max(16px,env(safe-area-inset-left,0px)) 48px max(16px,env(safe-area-inset-left,0px));
-  max-width:1040px;margin:0 auto;
+  max-width:1440px;margin:0 auto;
 }
 .view-title{font-size:22px;margin:0 0 4px;color:var(--ivory)}
 .view-sub{color:var(--ivory-faint);font-size:13px;margin:0 0 20px}
@@ -150,7 +150,13 @@ main{
 .chip.warning,.chip.degraded,.chip.fix{background:var(--warn-bg);color:var(--warn)}
 .chip.info,.chip.ok,.chip.go{background:var(--good-bg);color:var(--good)}
 .chip.ask,.chip.unknown{background:var(--muted-bg);color:var(--ivory-soft)}
-.chip.unbound{background:var(--muted-bg);color:var(--ivory-faint)}
+.chip.unbound,.chip.disabled{background:var(--muted-bg);color:var(--ivory-faint)}
+.switch{position:relative;display:inline-block;width:34px;height:19px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch .slider{position:absolute;inset:0;background:var(--obsidian-3);border:1px solid var(--hairline);border-radius:999px;cursor:pointer;transition:.15s}
+.switch .slider::before{content:"";position:absolute;width:13px;height:13px;left:2px;top:2px;background:var(--ivory-faint);border-radius:50%;transition:.15s}
+.switch input:checked + .slider{background:var(--brass-glow);border-color:var(--brass-soft)}
+.switch input:checked + .slider::before{transform:translateX(15px);background:var(--brass)}
 
 .btn{
   background:var(--obsidian-2);border:1px solid var(--hairline);color:var(--ivory);
@@ -578,7 +584,7 @@ VIEWS.history = function(main){
           <span class="item-title">${escapeHtml((JOB_CATALOG.find(j=>j.id===r.jobId)||{}).name || r.jobId)}</span>
           <span class="chip ${r.error?'bad':r.deltaFound?'warn':'ok'}">${r.error?'error':r.deltaFound?'delta found':'clean'}</span>
         </div>
-        <div class="item-meta mono">${timeAgo(r.startedAt)} → ${r.finishedAt?timeAgo(r.finishedAt):'running'}</div>
+        <div class="item-meta mono">${timeAgo(r.startedAt)} → ${r.finishedAt?timeAgo(r.finishedAt):'running'} ${r.modelUsed?'· '+escapeHtml(r.modelUsed):''}${r.toolCallCount!=null?' · '+r.toolCallCount+' tool calls':''}</div>
         <div class="item-body">${escapeHtml(r.summary||'')}</div>
         ${r.jobsSkipped?.length ? `<div class="item-meta">skipped: ${r.jobsSkipped.map(s=>escapeHtml(s.jobId+' ('+s.reason+')')).join(', ')}</div>` : ''}
         ${r.error ? `<div class="item-meta" style="color:var(--bad)">${escapeHtml(r.error)}</div>` : ''}
@@ -689,10 +695,15 @@ VIEWS.settings = function(main){
   connSec.innerHTML = `<h2>Connectors</h2><p class="view-sub" style="margin-bottom:12px">Bind each abstract capability to this environment's real tools. A capability with no tool prefix is left unbound — jobs needing only it are skipped quietly.</p><div class="table-wrap"></div>`;
   main.appendChild(connSec);
 
+  const MODE_DESC = {
+    Off: 'Does nothing this cycle — no reading, no checking, no writes at all.',
+    Observe: 'Reads and checks everything, writes findings and draft verdicts, but posts or acts on nothing external.',
+    Live: "Acts within standing-orders.md's hard limits — still never writes to prod, runs non-SELECT SQL, merges a shared branch, or creates a work item/comment/message without your explicit approval.",
+  };
   function renderMode(){
     const mode = state.settings.general?.mode || 'Off';
     const picker = document.getElementById('modePicker');
-    picker.innerHTML = ['Off','Observe','Live'].map(m=>`<div class="mode-opt ${m===mode?'selected':''}" data-mode="${m}">${m}</div>`).join('');
+    picker.innerHTML = ['Off','Observe','Live'].map(m=>`<div class="mode-opt ${m===mode?'selected':''}" data-mode="${m}" title="${escapeHtml(MODE_DESC[m])}">${m}</div>`).join('');
     picker.querySelectorAll('.mode-opt').forEach(el=>{
       el.addEventListener('click', async ()=>{
         try{ await db.doc('settings/general').update({mode:el.dataset.mode}); toast('Mode set to '+el.dataset.mode+'.'); }
@@ -703,15 +714,17 @@ VIEWS.settings = function(main){
 
   function renderConnectors(){
     const tw = connSec.querySelector('.table-wrap');
-    tw.innerHTML = `<table><thead><tr><th>Capability</th><th>Provider</th><th>Tool prefix</th><th>Ping tool</th><th>Status</th><th></th></tr></thead><tbody>
+    tw.innerHTML = `<table><thead><tr><th>Capability</th><th>Provider</th><th>Tool prefix</th><th>Ping tool</th><th title="Keep the binding saved but skip it every run, without unwiring it">Enabled</th><th>Status</th><th></th></tr></thead><tbody>
       ${CAPABILITIES.map(cap=>{
         const bind = state.capabilityMap.get(cap.id) || {};
         const cs = state.connectorStatus.get(cap.id) || {status:'unbound'};
+        const enabled = bind.enabled !== false;
         return `<tr data-cap="${cap.id}">
           <td><strong>${escapeHtml(cap.label)}</strong><div class="item-meta">${escapeHtml(cap.desc)}</div></td>
           <td><input type="text" data-f="provider" value="${escapeHtml(bind.provider||'')}" placeholder="${escapeHtml(cap.typical)}"></td>
           <td><input type="text" data-f="toolPrefix" value="${escapeHtml(bind.toolPrefix||'')}" placeholder="mcp__..."></td>
           <td><input type="text" data-f="pingTool" value="${escapeHtml(bind.pingTool||'')}" placeholder="...-ping"></td>
+          <td><label class="switch" title="${enabled?'Enabled — pinged and usable by jobs':'Disabled — kept bound, skipped every run'}"><input type="checkbox" data-f="enabled" ${enabled?'checked':''}><span class="slider"></span></label></td>
           <td><span class="chip ${cs.status}">${escapeHtml(cs.status)}</span></td>
           <td><button class="btn primary" data-act="save">Save</button></td>
         </tr>`;
@@ -734,6 +747,15 @@ VIEWS.settings = function(main){
         toast(cap_label(capId)+' saved.');
       }catch(err){ toast('Could not save — '+err.code); }
     }, {once:false});
+    tw.addEventListener('change', async (e)=>{
+      const cb = e.target.closest('input[data-f=enabled]');
+      if(!cb) return;
+      const capId = cb.closest('tr').dataset.cap;
+      try{
+        await db.doc('capabilityMap/'+capId).update({enabled: cb.checked});
+        toast(cap_label(capId)+(cb.checked?' enabled.':' disabled — binding kept, just skipped.'));
+      }catch(err){ cb.checked = !cb.checked; toast('Could not save — '+err.code); }
+    });
   }
   function cap_label(id){ return (CAPABILITIES.find(c=>c.id===id)||{}).label || id; }
 
