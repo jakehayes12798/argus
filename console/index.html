@@ -1,0 +1,795 @@
+<title>Argus</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: sticky header (wordmark + mode + connector strip) over a horizontally-
+   scrollable tab strip, main content below rendered per active tab from #hash */
+:root{
+  color-scheme: dark;
+  --obsidian-0:#121319;
+  --obsidian-1:#191b22;
+  --obsidian-2:#20232c;
+  --obsidian-3:#2a2e38;
+  --hairline:#363b46;
+  --ivory:#ede7d8;
+  --ivory-soft:#bdb6a4;
+  --ivory-faint:#726c5f;
+  --brass:#c7a159;
+  --brass-soft:#8f7a4a;
+  --brass-glow:rgba(199,161,89,.16);
+  --good:#6fa87d;
+  --good-bg:rgba(111,168,125,.14);
+  --warn:#cf9a46;
+  --warn-bg:rgba(207,154,70,.14);
+  --bad:#c15f52;
+  --bad-bg:rgba(193,95,82,.14);
+  --muted:#6b7080;
+  --muted-bg:rgba(107,112,128,.14);
+  --font-display:'Fraunces',Georgia,serif;
+  --font-body:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,monospace;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--obsidian-0);
+  color:var(--ivory);
+  font-family:var(--font-body);
+  font-size:14px;
+  line-height:1.5;
+  padding-left:max(0px, env(safe-area-inset-left,0px));
+  padding-right:max(0px, env(safe-area-inset-right,0px));
+}
+h1,h2,h3,.display{font-family:var(--font-display)}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+a{color:var(--brass)}
+button{font:inherit;color:inherit}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--obsidian-3);border-radius:4px}
+
+/* ---------- header ---------- */
+header.top{
+  position:sticky;top:env(safe-area-inset-top,0px);z-index:10;
+  background:var(--obsidian-1);border-bottom:1px solid var(--hairline);
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:11;background:var(--obsidian-1)}
+.top-row{
+  display:flex;align-items:center;gap:16px;justify-content:space-between;
+  padding:14px max(16px,env(safe-area-inset-left,0px)) 14px max(16px,env(safe-area-inset-left,0px));
+}
+.brand{display:flex;align-items:center;gap:10px}
+.brand svg{flex:none}
+.brand .wordmark{font-family:var(--font-display);font-size:20px;letter-spacing:.04em;color:var(--ivory)}
+.brand .wordmark em{color:var(--brass);font-style:normal}
+.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+  font-size:12px;font-weight:600;letter-spacing:.02em;border:1px solid transparent;white-space:nowrap
+}
+.pill.mode-off{background:var(--muted-bg);color:var(--ivory-soft);border-color:var(--hairline)}
+.pill.mode-observe{background:var(--warn-bg);color:var(--warn)}
+.pill.mode-live{background:var(--good-bg);color:var(--good)}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.heartbeat-note{font-size:12px;color:var(--ivory-faint)}
+
+.conn-strip{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:0 max(16px,env(safe-area-inset-left,0px)) 12px}
+.conn-chip{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;
+  font-size:11px;font-weight:500;border:1px solid var(--hairline);background:var(--obsidian-2);color:var(--ivory-soft)
+}
+.conn-chip .dot{width:7px;height:7px;border-radius:50%}
+.conn-chip.ok .dot{background:var(--good)}
+.conn-chip.down .dot{background:var(--bad)}
+.conn-chip.degraded .dot{background:var(--warn)}
+.conn-chip.unbound .dot{background:var(--muted);opacity:.5}
+.conn-chip.unknown .dot{background:var(--muted)}
+
+/* ---------- tab strip ---------- */
+nav.tabs{
+  display:flex;gap:2px;overflow-x:auto;padding:0 max(16px,env(safe-area-inset-left,0px));
+  border-bottom:1px solid var(--hairline);background:var(--obsidian-1)
+}
+nav.tabs a{
+  display:flex;align-items:center;gap:6px;padding:10px 14px;font-size:13px;font-weight:600;
+  color:var(--ivory-soft);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent;
+  flex:none
+}
+nav.tabs a.active{color:var(--brass);border-bottom-color:var(--brass)}
+nav.tabs a .badge{
+  background:var(--obsidian-3);color:var(--ivory-soft);border-radius:999px;font-size:10px;
+  padding:1px 6px;font-weight:700
+}
+nav.tabs a.active .badge{background:var(--brass-glow);color:var(--brass)}
+
+/* ---------- main ---------- */
+main{
+  padding:20px max(16px,env(safe-area-inset-left,0px)) 48px max(16px,env(safe-area-inset-left,0px));
+  max-width:1040px;margin:0 auto;
+}
+.view-title{font-size:22px;margin:0 0 4px;color:var(--ivory)}
+.view-sub{color:var(--ivory-faint);font-size:13px;margin:0 0 20px}
+
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:24px}
+.card{
+  background:var(--obsidian-1);border:1px solid var(--hairline);border-radius:10px;padding:16px;min-width:0
+}
+.card .label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ivory-faint);margin-bottom:6px}
+.card .big{font-size:26px;font-family:var(--font-display);color:var(--ivory)}
+.card .big.good{color:var(--good)}
+.card .big.warn{color:var(--warn)}
+.card .big.bad{color:var(--bad)}
+
+.section{margin-bottom:28px}
+.section h2{font-size:15px;margin:0 0 10px;color:var(--ivory-soft);text-transform:uppercase;letter-spacing:.06em;font-family:var(--font-body);font-weight:700}
+
+.empty{
+  border:1px dashed var(--hairline);border-radius:10px;padding:24px;text-align:center;
+  color:var(--ivory-faint);font-size:13px
+}
+
+.row-list{display:flex;flex-direction:column;gap:8px}
+.item{
+  background:var(--obsidian-1);border:1px solid var(--hairline);border-radius:10px;padding:14px 16px;
+  min-width:0
+}
+.item-head{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+.item-title{font-weight:600;color:var(--ivory);min-width:0;overflow-wrap:anywhere}
+.item-meta{font-size:12px;color:var(--ivory-faint)}
+.item-body{font-size:13px;color:var(--ivory-soft);margin:6px 0}
+.item-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
+.chip.critical,.chip.bad,.chip.down{background:var(--bad-bg);color:var(--bad)}
+.chip.warning,.chip.degraded,.chip.fix{background:var(--warn-bg);color:var(--warn)}
+.chip.info,.chip.ok,.chip.go{background:var(--good-bg);color:var(--good)}
+.chip.ask,.chip.unknown{background:var(--muted-bg);color:var(--ivory-soft)}
+.chip.unbound{background:var(--muted-bg);color:var(--ivory-faint)}
+
+.btn{
+  background:var(--obsidian-2);border:1px solid var(--hairline);color:var(--ivory);
+  padding:6px 12px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer
+}
+.btn:hover{border-color:var(--brass-soft)}
+.btn.primary{background:var(--brass-glow);border-color:var(--brass-soft);color:var(--brass)}
+.btn:disabled{opacity:.4;cursor:default}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;color:var(--ivory-faint);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--hairline);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--hairline);vertical-align:top}
+.table-wrap{overflow-x:auto;border:1px solid var(--hairline);border-radius:10px}
+.table-wrap table{min-width:640px}
+input[type=text],select{
+  background:var(--obsidian-2);border:1px solid var(--hairline);color:var(--ivory);
+  padding:5px 8px;border-radius:6px;font-size:12px;font-family:var(--font-mono);width:100%
+}
+.mode-picker{display:flex;gap:8px;flex-wrap:wrap}
+.mode-opt{
+  padding:8px 16px;border-radius:8px;border:1px solid var(--hairline);background:var(--obsidian-1);
+  cursor:pointer;font-weight:600;font-size:13px;color:var(--ivory-soft)
+}
+.mode-opt.selected{border-color:var(--brass-soft);background:var(--brass-glow);color:var(--brass)}
+.toast{
+  position:fixed;bottom:max(16px,env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);
+  background:var(--obsidian-3);border:1px solid var(--brass-soft);color:var(--ivory);
+  padding:9px 16px;border-radius:8px;font-size:13px;z-index:50;opacity:0;pointer-events:none;
+  transition:opacity .2s
+}
+.toast.show{opacity:1}
+.field-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.field-row label{font-size:12px;color:var(--ivory-faint);min-width:110px}
+@media (max-width:480px){
+  .brand .wordmark{font-size:17px}
+  .field-row label{min-width:0;width:100%}
+}
+</style>
+
+<header class="top">
+  <div class="top-row">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
+        <circle cx="13" cy="13" r="11.5" stroke="#c7a159" stroke-width="1.3"/>
+        <ellipse cx="13" cy="13" rx="7" ry="4.2" stroke="#c7a159" stroke-width="1.3"/>
+        <circle cx="13" cy="13" r="2.1" fill="#c7a159"/>
+      </svg>
+      <div class="wordmark">ARG<em>U</em>S</div>
+    </div>
+    <div class="top-right">
+      <span class="pill" id="modePill"><span class="dot"></span><span id="modePillText">—</span></span>
+      <span class="heartbeat-note" id="heartbeatNote">last heartbeat: —</span>
+    </div>
+  </div>
+  <div class="conn-strip" id="connStrip"></div>
+  <nav class="tabs" id="tabStrip"></nav>
+</header>
+
+<main id="main"></main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   Argus console — capability-abstraction dev-lead dashboard.
+   Portable by construction: every job name, capability name and
+   collection path here comes from docs/capabilities.md and
+   docs/job-catalog.md in this same repo, never a literal tool
+   prefix. Real bindings live only in config/connector-map.md,
+   seeded into the capabilityMap collection from outside this page.
+   ============================================================ */
+
+const CAPABILITIES = [
+  {id:'code-host',    label:'Code Host',    desc:'Pull requests, diffs, reviews, branches', typical:'GitHub, GitLab, Bitbucket'},
+  {id:'work-tracker', label:'Work Tracker', desc:'Work items / backlog: list, read, update, comment', typical:'Azure DevOps, Jira, Linear'},
+  {id:'sql.prod',     label:'SQL (Prod)',   desc:'Read-only access to the production database(s)', typical:'SQL Server, Postgres, MySQL'},
+  {id:'sql.test',     label:'SQL (Test)',   desc:'Read-only access to a test/staging database', typical:'Same engine as sql.prod, different instance'},
+  {id:'bi-model',     label:'BI Model',     desc:'Semantic model / BI / warehouse reads', typical:'Power BI, Looker, Tableau'},
+  {id:'scheduler',    label:'Scheduler',    desc:'Job/scheduler system status', typical:'Whatever runs your batch jobs'},
+  {id:'mail-chat',    label:'Mail & Chat',  desc:'Email + chat read access, for follow-up tracking', typical:'Outlook/Teams, Gmail/Slack'},
+  {id:'facilities',   label:'Facilities',   desc:'Ticketing outside the dev stack (optional)', typical:'FMX or similar'},
+];
+
+const JOB_CATALOG = [
+  {id:'proposed-item-readiness', name:'Proposed-item readiness', dependsOn:['work-tracker'],
+    det:'List Proposed-state items, diff last-changed vs cursor', reasoning:'Completeness check vs ado-ticket-rules.md; draft exact edits', freq:'Daily'},
+  {id:'quality-gate-deliveries', name:'Quality Gate & Deliveries', dependsOn:['work-tracker','code-host','sql.test'],
+    det:'List Ready-state items, diff last-changed', reasoning:'Go / Fix first / Ask verdict; start delivery on Go', freq:'Daily'},
+  {id:'delivery-nudge', name:'Delivery nudge', dependsOn:[],
+    det:'Check branch/PR activity + stop-rule conditions', reasoning:'Word a nudge, or escalate to Ask', freq:'Every heartbeat (active deliveries only)'},
+  {id:'pr-review-sweep', name:'PR Review Sweep', dependsOn:['code-host'],
+    det:'Diff updatedAt / head SHA / comment count vs cursor', reasoning:'Full review; Go / Fix / Ask verdict', freq:'Mid-morning & mid-afternoon'},
+  {id:'own-open-prs', name:'Own Open PRs', dependsOn:['code-host'],
+    det:'New-comment count, behind-by-commits, reviewer/approval state, automated-review clearance', reasoning:'Reply, fix clear defects, update stale branch', freq:'Daily reasoning pass'},
+  {id:'resolved-handoff-check', name:'Resolved Handoff Check', dependsOn:['work-tracker','code-host','sql.test'],
+    det:'Gather what changed: files, scripts, config/parameter entries', reasoning:'Draft handoff text where the gather leaves a gap', freq:'Daily Quality Gate pass'},
+  {id:'critical-program-health', name:'Critical Program Health', dependsOn:['sql.prod'],
+    det:'Query run log vs threshold', reasoning:'Phrase an alert on unclear failures', freq:'Every 2 hours'},
+  {id:'deploy-readiness', name:'Deploy Readiness', dependsOn:['code-host','sql.test','sql.prod','scheduler'],
+    det:'Pull staging commits + SQL-applied-on-test flags', reasoning:'Four-point Ready/Not-ready judgment', freq:'Daily'},
+  {id:'daily-sweep', name:'Daily Sweep', dependsOn:['sql.prod','work-tracker','mail-chat','bi-model'],
+    det:'Pull error rows, pipeline statuses, follow-ups, stale items', reasoning:'Rank/triage; draft follow-up items', freq:'Daily'},
+  {id:'daily-digest', name:'Daily Digest', dependsOn:[], det:'—', reasoning:'Summarize the day', freq:'End of day'},
+  {id:'weekly-summary', name:'Weekly Summary', dependsOn:[], det:'—', reasoning:'Summarize the week', freq:'End of week'},
+  {id:'heartbeat', name:'Heartbeat / Housekeeping', dependsOn:['(all, ping sweep)'],
+    det:'Apply pending actions; refresh cursors; ping capabilities', reasoning:'(none — flags only)', freq:'Hourly weekdays, a few times on weekends'},
+];
+
+const TABS = [
+  {id:'overview', label:'Overview'},
+  {id:'inbox', label:'Inbox'},
+  {id:'reviews', label:'Reviews'},
+  {id:'history', label:'History'},
+  {id:'reports', label:'Reports'},
+  {id:'jobs', label:'Jobs'},
+  {id:'scheduled', label:'Scheduled Tasks'},
+  {id:'settings', label:'Settings'},
+];
+
+function escapeHtml(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function timeAgo(iso){
+  if(!iso) return '—';
+  const ms = Date.now() - new Date(iso).getTime();
+  if(!isFinite(ms)) return '—';
+  const m = Math.round(ms/60000);
+  if(m < 1) return 'just now';
+  if(m < 60) return m+'m ago';
+  const h = Math.round(m/60);
+  if(h < 24) return h+'h ago';
+  return Math.round(h/24)+'d ago';
+}
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+let db = null;
+let dbReady = false;
+const state = {
+  settings: {general:null},
+  capabilityMap: new Map(),
+  connectorStatus: new Map(),
+  jobState: new Map(),
+  findings: [],
+  reviews: [],
+  runs: [],
+  digests: [],
+  readiness: [],
+  deliveries: [],
+  scheduledTasks: [],
+};
+
+/* -------- bootstrap: seed structural docs if this is a fresh store -------- */
+async function seedIfMissing(){
+  if(!db) return;
+  const gen = db.doc('settings/general');
+  const snap = await gen.get();
+  if(!snap.exists){
+    await gen.set({mode:'Observe', quietHours:null, voice:'plain', reviewScope:'open-prs', createdAt:new Date().toISOString()});
+  }
+  for(const cap of CAPABILITIES){
+    const ref = db.doc('capabilityMap/'+cap.id);
+    const s = await ref.get();
+    if(!s.exists){
+      await ref.set({capability:cap.id, description:cap.desc, provider:'', toolPrefix:'', pingTool:'', status:'unbound'});
+    }
+  }
+  for(const cap of CAPABILITIES){
+    const ref = db.doc('connectorStatus/'+cap.id);
+    const s = await ref.get();
+    if(!s.exists){
+      await ref.set({capability:cap.id, status:'unbound', lastOkAt:null, lastError:null, lastCheckedAt:null, affectedJobs:[]});
+    }
+  }
+  for(const job of JOB_CATALOG){
+    const ref = db.doc('job_state/'+job.id);
+    const s = await ref.get();
+    if(!s.exists){
+      await ref.set({jobId:job.id, lastRunAt:null, cursor:{}, needsReasoning:false, status:'never_run', lastError:null, dependsOn:job.dependsOn});
+    }
+  }
+}
+
+/* -------- header rendering -------- */
+function renderModePill(){
+  const mode = state.settings.general?.mode || 'Off';
+  const pill = document.getElementById('modePill');
+  const text = document.getElementById('modePillText');
+  pill.className = 'pill mode-'+mode.toLowerCase();
+  text.textContent = mode;
+}
+function renderHeartbeatNote(){
+  const hb = state.runs.find(r => r.jobId === 'heartbeat');
+  document.getElementById('heartbeatNote').textContent = hb
+    ? 'last heartbeat: '+timeAgo(hb.finishedAt || hb.startedAt)
+    : 'last heartbeat: never run yet';
+}
+function renderConnStrip(){
+  const el = document.getElementById('connStrip');
+  el.innerHTML = CAPABILITIES.map(cap => {
+    const cs = state.connectorStatus.get(cap.id) || {status:'unknown'};
+    return `<span class="conn-chip ${cs.status}"><span class="dot"></span>${escapeHtml(cap.label)}</span>`;
+  }).join('');
+}
+
+/* -------- router -------- */
+let activeTab = null;
+let activeDispose = null;
+function renderTabStrip(){
+  const el = document.getElementById('tabStrip');
+  el.innerHTML = TABS.map(t => {
+    const count = tabBadge(t.id);
+    return `<a href="#${t.id}" class="${t.id===activeTab?'active':''}">${t.label}${count?`<span class="badge">${count}</span>`:''}</a>`;
+  }).join('');
+}
+function tabBadge(id){
+  if(id==='inbox') return state.findings.filter(f=>f.status==='open').length || '';
+  if(id==='reviews') return state.reviews.filter(r=>r.verdict && r.verdict!=='pending').length || '';
+  return '';
+}
+function navigate(){
+  const hash = (location.hash || '#overview').slice(1);
+  const tab = TABS.find(t=>t.id===hash) ? hash : 'overview';
+  if(activeDispose) { activeDispose(); activeDispose = null; }
+  activeTab = tab;
+  renderTabStrip();
+  const main = document.getElementById('main');
+  main.innerHTML = '';
+  const view = VIEWS[tab];
+  activeDispose = view(main) || null;
+}
+window.addEventListener('hashchange', navigate);
+
+/* ======================== views ======================== */
+
+function viewHeader(main, title, sub){
+  const h = document.createElement('div');
+  h.innerHTML = `<h1 class="view-title">${title}</h1>${sub?`<p class="view-sub">${sub}</p>`:''}`;
+  main.appendChild(h);
+}
+
+const VIEWS = {};
+
+VIEWS.overview = function(main){
+  viewHeader(main, 'Overview', 'Where everything stands right now.');
+
+  const openCrit = state.findings.filter(f=>f.status==='open' && f.severity==='critical').length;
+  const openWarn = state.findings.filter(f=>f.status==='open' && f.severity==='warning').length;
+  const openInfo = state.findings.filter(f=>f.status==='open' && f.severity==='info').length;
+  const boundCaps = CAPABILITIES.filter(c => (state.capabilityMap.get(c.id)||{}).status==='bound').length;
+  const downCaps = CAPABILITIES.filter(c => (state.connectorStatus.get(c.id)||{}).status==='down').length;
+
+  const cards = document.createElement('div');
+  cards.className = 'grid-cards';
+  cards.innerHTML = `
+    <div class="card"><div class="label">Open findings</div><div class="big ${openCrit?'bad':openWarn?'warn':''}">${openCrit+openWarn+openInfo}</div></div>
+    <div class="card"><div class="label">Bound capabilities</div><div class="big">${boundCaps} / ${CAPABILITIES.length}</div></div>
+    <div class="card"><div class="label">Capabilities down</div><div class="big ${downCaps?'bad':'good'}">${downCaps}</div></div>
+    <div class="card"><div class="label">Open reviews</div><div class="big">${state.reviews.filter(r=>r.status!=='closed').length}</div></div>
+  `;
+  main.appendChild(cards);
+
+  const progSec = document.createElement('div');
+  progSec.className = 'section';
+  progSec.innerHTML = `<h2>Critical programs</h2>`;
+  const progList = document.createElement('div');
+  progList.className = 'row-list';
+  if(!state.programs?.length){
+    progList.innerHTML = `<div class="empty">No programs registered yet — add them under Settings once Critical Program Health is wired up.</div>`;
+  } else {
+    progList.innerHTML = state.programs.map(p => `
+      <div class="item"><div class="item-head">
+        <span class="item-title">${escapeHtml(p.name)}</span>
+        <span class="chip ${p.status||'unknown'}">${escapeHtml(p.status||'unknown')}</span>
+      </div><div class="item-meta">checked ${timeAgo(p.lastCheckedAt)}</div></div>
+    `).join('');
+  }
+  progSec.appendChild(progList);
+  main.appendChild(progSec);
+
+  const digSec = document.createElement('div');
+  digSec.className = 'section';
+  digSec.innerHTML = `<h2>Latest digest</h2>`;
+  const latest = state.digests[0];
+  digSec.innerHTML += latest
+    ? `<div class="item"><div class="item-meta">${escapeHtml(latest.kind||'daily')} · ${timeAgo(latest.createdAt)}</div><div class="item-body">${escapeHtml(latest.summary||'')}</div></div>`
+    : `<div class="empty">No digest yet — the Daily Digest job hasn't run.</div>`;
+  main.appendChild(digSec);
+
+  return subscribeFor(['findings','reviews','programs','digests']);
+};
+
+VIEWS.inbox = function(main){
+  viewHeader(main, 'Inbox', 'Findings that may need your attention. Mark done / snooze / dismiss act immediately.');
+  const list = document.createElement('div');
+  list.className = 'row-list';
+  main.appendChild(list);
+
+  function render(){
+    const open = state.findings.filter(f=>f.status!=='done');
+    if(!open.length){
+      list.innerHTML = `<div class="empty">Nothing in the inbox. Argus will drop findings here as jobs run.</div>`;
+      return;
+    }
+    list.innerHTML = open
+      .sort((a,b)=> (b.createdAt||'').localeCompare(a.createdAt||''))
+      .map(f => `
+      <div class="item" data-id="${f.id}">
+        <div class="item-head">
+          <span class="item-title">${escapeHtml(f.title)}</span>
+          <span class="chip ${f.severity||'info'}">${escapeHtml(f.severity||'info')}</span>
+        </div>
+        <div class="item-meta">${escapeHtml(f.source||'')} · ${timeAgo(f.createdAt)} ${f.status==='snoozed'?`· snoozed until ${timeAgo(f.snoozeUntil)}`:''}</div>
+        <div class="item-body">${escapeHtml(f.body||'')}</div>
+        <div class="item-actions">
+          <button class="btn primary" data-act="done">Mark done</button>
+          <button class="btn" data-act="snooze">Snooze 1d</button>
+          <button class="btn" data-act="dismiss">Dismiss</button>
+        </div>
+      </div>
+    `).join('');
+  }
+  list.addEventListener('click', async (e)=>{
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    const id = btn.closest('.item').dataset.id;
+    const ref = db.doc('findings/'+id);
+    try{
+      if(btn.dataset.act==='done') await ref.update({status:'done', closedAt:new Date().toISOString()});
+      if(btn.dataset.act==='dismiss') await ref.update({status:'dismissed', closedAt:new Date().toISOString()});
+      if(btn.dataset.act==='snooze') await ref.update({status:'snoozed', snoozeUntil:new Date(Date.now()+86400000).toISOString()});
+      toast('Updated.');
+    }catch(err){ toast('Could not update — '+err.code); }
+  });
+  render();
+  return subscribeFor(['findings'], render);
+};
+
+VIEWS.reviews = function(main){
+  viewHeader(main, 'Reviews', 'PR verdicts. Actions here queue a request for the next review pass to apply.');
+  const list = document.createElement('div');
+  list.className = 'row-list';
+  main.appendChild(list);
+
+  function render(){
+    if(!state.reviews.length){
+      list.innerHTML = `<div class="empty">No reviews yet — PR Review Sweep hasn't found anything to look at.</div>`;
+      return;
+    }
+    list.innerHTML = state.reviews.map(r => `
+      <div class="item" data-id="${r.id}">
+        <div class="item-head">
+          <span class="item-title">${escapeHtml(r.repo||'')} — <a href="${/^https:\/\//.test(r.prUrl||'')?escapeHtml(r.prUrl):'#'}" target="_blank" rel="noopener">PR</a></span>
+          <span class="chip ${r.verdict||'ask'}">${escapeHtml(r.verdict||'pending')}</span>
+        </div>
+        <div class="item-meta">updated ${timeAgo(r.updatedAt)}</div>
+        <div class="item-body">${escapeHtml(r.draftComments||'')}</div>
+        <div class="item-actions">
+          <button class="btn primary" data-act="approve-pr">Approve</button>
+          <button class="btn" data-act="post-comment">Post comment</button>
+          <button class="btn" data-act="skip">Skip</button>
+        </div>
+      </div>
+    `).join('');
+  }
+  list.addEventListener('click', async (e)=>{
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    const id = btn.closest('.item').dataset.id;
+    if(btn.dataset.act==='skip'){
+      try{ await db.doc('reviews/'+id).update({status:'closed'}); toast('Skipped.'); }
+      catch(err){ toast('Could not update — '+err.code); }
+      return;
+    }
+    try{
+      await db.collection('requests').add({
+        kind:btn.dataset.act, refId:id, payload:{}, createdAt:new Date().toISOString(), status:'pending'
+      });
+      toast('Queued — the next reasoning pass will apply this.');
+    }catch(err){ toast('Could not queue — '+err.code); }
+  });
+  render();
+  return subscribeFor(['reviews'], render);
+};
+
+VIEWS.history = function(main){
+  viewHeader(main, 'History', 'Run log for every job, including why a dependent job was skipped.');
+  const filterRow = document.createElement('div');
+  filterRow.className = 'field-row';
+  filterRow.innerHTML = `<label>Filter by job</label><select id="histFilter"><option value="">All jobs</option>${JOB_CATALOG.map(j=>`<option value="${j.id}">${j.name}</option>`).join('')}</select>`;
+  main.appendChild(filterRow);
+  const list = document.createElement('div');
+  list.className = 'row-list';
+  main.appendChild(list);
+
+  function render(){
+    const filter = document.getElementById('histFilter').value;
+    const rows = state.runs.filter(r => !filter || r.jobId===filter);
+    if(!rows.length){
+      list.innerHTML = `<div class="empty">No runs recorded yet.</div>`;
+      return;
+    }
+    list.innerHTML = rows.slice(0,100).map(r => `
+      <div class="item">
+        <div class="item-head">
+          <span class="item-title">${escapeHtml((JOB_CATALOG.find(j=>j.id===r.jobId)||{}).name || r.jobId)}</span>
+          <span class="chip ${r.error?'bad':r.deltaFound?'warn':'ok'}">${r.error?'error':r.deltaFound?'delta found':'clean'}</span>
+        </div>
+        <div class="item-meta mono">${timeAgo(r.startedAt)} → ${r.finishedAt?timeAgo(r.finishedAt):'running'}</div>
+        <div class="item-body">${escapeHtml(r.summary||'')}</div>
+        ${r.jobsSkipped?.length ? `<div class="item-meta">skipped: ${r.jobsSkipped.map(s=>escapeHtml(s.jobId+' ('+s.reason+')')).join(', ')}</div>` : ''}
+        ${r.error ? `<div class="item-meta" style="color:var(--bad)">${escapeHtml(r.error)}</div>` : ''}
+      </div>
+    `).join('');
+  }
+  filterRow.querySelector('select').addEventListener('change', render);
+  render();
+  return subscribeFor(['runs'], render);
+};
+
+VIEWS.reports = function(main){
+  viewHeader(main, 'Reports', 'Digests, deploy readiness, and delivery status.');
+
+  const digSec = document.createElement('div');
+  digSec.className = 'section';
+  digSec.innerHTML = `<h2>Digests</h2>`;
+  main.appendChild(digSec);
+
+  const readySec = document.createElement('div');
+  readySec.className = 'section';
+  readySec.innerHTML = `<h2>Deploy readiness</h2>`;
+  main.appendChild(readySec);
+
+  const delivSec = document.createElement('div');
+  delivSec.className = 'section';
+  delivSec.innerHTML = `<h2>Active deliveries</h2>`;
+  main.appendChild(delivSec);
+
+  function render(){
+    digSec.innerHTML = `<h2>Digests</h2>` + (state.digests.length
+      ? `<div class="row-list">${state.digests.map(d=>`<div class="item"><div class="item-meta">${escapeHtml(d.kind||'daily')} · ${timeAgo(d.createdAt)}</div><div class="item-body">${escapeHtml(d.summary||'')}</div></div>`).join('')}</div>`
+      : `<div class="empty">No digests yet.</div>`);
+    readySec.innerHTML = `<h2>Deploy readiness</h2>` + (state.readiness.length
+      ? `<div class="row-list">${state.readiness.map(r=>`<div class="item"><div class="item-head"><span class="item-title">${escapeHtml(r.title||r.id)}</span><span class="chip ${r.ready?'ok':'warn'}">${r.ready?'ready':'not ready'}</span></div><div class="item-body">${escapeHtml(r.notes||'')}</div></div>`).join('')}</div>`
+      : `<div class="empty">No readiness checks recorded yet.</div>`);
+    delivSec.innerHTML = `<h2>Active deliveries</h2>` + (state.deliveries.length
+      ? `<div class="row-list">${state.deliveries.map(d=>`<div class="item"><div class="item-head"><span class="item-title">${escapeHtml(d.title||d.id)}</span><span class="chip ${d.status||'info'}">${escapeHtml(d.status||'active')}</span></div><div class="item-meta">${timeAgo(d.updatedAt)}</div></div>`).join('')}</div>`
+      : `<div class="empty">No active deliveries.</div>`);
+  }
+  render();
+  return subscribeFor(['digests','readiness','deliveries'], render);
+};
+
+VIEWS.jobs = function(main){
+  viewHeader(main, 'Jobs', 'The full catalog — deterministic step, reasoning step, and when each runs.');
+  const list = document.createElement('div');
+  list.className = 'row-list';
+  main.appendChild(list);
+
+  function render(){
+    list.innerHTML = JOB_CATALOG.map(j => {
+      const js = state.jobState.get(j.id) || {};
+      return `
+      <div class="item" data-id="${j.id}">
+        <div class="item-head">
+          <span class="item-title">${escapeHtml(j.name)}</span>
+          <span class="chip ${js.status==='failed'?'bad':js.needsReasoning?'warn':'ok'}">${escapeHtml(js.status||'never run')}</span>
+        </div>
+        <div class="item-meta">depends on: ${j.dependsOn.length?j.dependsOn.map(escapeHtml).join(', '):'none'} · ${escapeHtml(j.freq)}</div>
+        <div class="item-body"><strong>Deterministic:</strong> ${escapeHtml(j.det)}<br><strong>Reasoning:</strong> ${escapeHtml(j.reasoning)}</div>
+        <div class="item-meta">last run: ${timeAgo(js.lastRunAt)}</div>
+        <div class="item-actions"><button class="btn" data-act="run-job">Run now</button></div>
+      </div>`;
+    }).join('');
+  }
+  list.addEventListener('click', async (e)=>{
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    const id = btn.closest('.item').dataset.id;
+    try{
+      await db.collection('requests').add({kind:'run-job', refId:id, payload:{}, createdAt:new Date().toISOString(), status:'pending'});
+      toast('Queued — the next heartbeat will pick this up.');
+    }catch(err){ toast('Could not queue — '+err.code); }
+  });
+  render();
+  return subscribeFor(['job_state'], render);
+};
+
+VIEWS.scheduled = function(main){
+  viewHeader(main, 'Scheduled Tasks', 'Mirrors the real mcp__scheduled-tasks list, refreshed each heartbeat.');
+  const wrap = document.createElement('div');
+  wrap.className = 'table-wrap';
+  main.appendChild(wrap);
+  function render(){
+    if(!state.scheduledTasks.length){
+      wrap.outerHTML = `<div class="empty">No cache yet — the heartbeat task hasn't run.</div>`;
+      return;
+    }
+    wrap.innerHTML = `<table><thead><tr><th>Task</th><th>Schedule</th><th>Last run</th><th>Next run</th></tr></thead><tbody>
+      ${state.scheduledTasks.map(t=>`<tr><td>${escapeHtml(t.name||t.id)}</td><td class="mono">${escapeHtml(t.schedule||'')}</td><td>${timeAgo(t.lastRunAt)}</td><td class="mono">${escapeHtml(t.nextRunAt||'—')}</td></tr>`).join('')}
+    </tbody></table>`;
+  }
+  render();
+  return subscribeFor(['scheduledTasksCache'], render);
+};
+
+VIEWS.settings = function(main){
+  viewHeader(main, 'Settings', 'Mode, and the Connectors panel — this is the one thing that changes when you move employers.');
+
+  const modeSec = document.createElement('div');
+  modeSec.className = 'section';
+  modeSec.innerHTML = `<h2>Mode</h2><div class="mode-picker" id="modePicker"></div>`;
+  main.appendChild(modeSec);
+
+  const connSec = document.createElement('div');
+  connSec.className = 'section';
+  connSec.innerHTML = `<h2>Connectors</h2><p class="view-sub" style="margin-bottom:12px">Bind each abstract capability to this environment's real tools. A capability with no tool prefix is left unbound — jobs needing only it are skipped quietly.</p><div class="table-wrap"></div>`;
+  main.appendChild(connSec);
+
+  function renderMode(){
+    const mode = state.settings.general?.mode || 'Off';
+    const picker = document.getElementById('modePicker');
+    picker.innerHTML = ['Off','Observe','Live'].map(m=>`<div class="mode-opt ${m===mode?'selected':''}" data-mode="${m}">${m}</div>`).join('');
+    picker.querySelectorAll('.mode-opt').forEach(el=>{
+      el.addEventListener('click', async ()=>{
+        try{ await db.doc('settings/general').update({mode:el.dataset.mode}); toast('Mode set to '+el.dataset.mode+'.'); }
+        catch(err){ toast('Could not update — '+err.code); }
+      });
+    });
+  }
+
+  function renderConnectors(){
+    const tw = connSec.querySelector('.table-wrap');
+    tw.innerHTML = `<table><thead><tr><th>Capability</th><th>Provider</th><th>Tool prefix</th><th>Ping tool</th><th>Status</th><th></th></tr></thead><tbody>
+      ${CAPABILITIES.map(cap=>{
+        const bind = state.capabilityMap.get(cap.id) || {};
+        const cs = state.connectorStatus.get(cap.id) || {status:'unbound'};
+        return `<tr data-cap="${cap.id}">
+          <td><strong>${escapeHtml(cap.label)}</strong><div class="item-meta">${escapeHtml(cap.desc)}</div></td>
+          <td><input type="text" data-f="provider" value="${escapeHtml(bind.provider||'')}" placeholder="${escapeHtml(cap.typical)}"></td>
+          <td><input type="text" data-f="toolPrefix" value="${escapeHtml(bind.toolPrefix||'')}" placeholder="mcp__..."></td>
+          <td><input type="text" data-f="pingTool" value="${escapeHtml(bind.pingTool||'')}" placeholder="...-ping"></td>
+          <td><span class="chip ${cs.status}">${escapeHtml(cs.status)}</span></td>
+          <td><button class="btn primary" data-act="save">Save</button></td>
+        </tr>`;
+      }).join('')}
+    </tbody></table>`;
+    tw.addEventListener('click', async (e)=>{
+      const btn = e.target.closest('button[data-act=save]');
+      if(!btn) return;
+      const tr = btn.closest('tr');
+      const capId = tr.dataset.cap;
+      const provider = tr.querySelector('[data-f=provider]').value.trim();
+      const toolPrefix = tr.querySelector('[data-f=toolPrefix]').value.trim();
+      const pingTool = tr.querySelector('[data-f=pingTool]').value.trim();
+      const status = toolPrefix ? 'bound' : 'unbound';
+      try{
+        await db.doc('capabilityMap/'+capId).update({provider, toolPrefix, pingTool, status});
+        if(!toolPrefix){
+          await db.doc('connectorStatus/'+capId).update({status:'unbound'});
+        }
+        toast(cap_label(capId)+' saved.');
+      }catch(err){ toast('Could not save — '+err.code); }
+    }, {once:false});
+  }
+  function cap_label(id){ return (CAPABILITIES.find(c=>c.id===id)||{}).label || id; }
+
+  renderMode();
+  renderConnectors();
+  return subscribeFor(['settings','capabilityMap','connectorStatus'], ()=>{ renderMode(); renderConnectors(); });
+};
+
+/* ======================== subscriptions ======================== */
+/* Lazy, per-tab: subscribe only to what the active view needs, unsubscribe on leaving. */
+const unsubs = [];
+function subscribeFor(keys, onChange){
+  keys.forEach(key => {
+    const un = subscribeOne(key, onChange);
+    if(un) unsubs.push(un);
+  });
+  return () => { while(unsubs.length) unsubs.pop()(); };
+}
+function subscribeOne(key, onChange){
+  if(!db) return null;
+  const cb = () => { renderConnStrip(); renderModePill(); renderHeartbeatNote(); renderTabStrip(); if(onChange) onChange(); };
+  switch(key){
+    case 'settings':
+      return db.doc('settings/general').onSnapshot(s=>{ state.settings.general = s.exists ? s.data() : null; cb(); });
+    case 'capabilityMap':
+      return db.collection('capabilityMap').onSnapshot(q=>{ state.capabilityMap = new Map(q.docs.map(d=>[d.id,d.data()])); cb(); });
+    case 'connectorStatus':
+      return db.collection('connectorStatus').onSnapshot(q=>{ state.connectorStatus = new Map(q.docs.map(d=>[d.id,d.data()])); cb(); });
+    case 'job_state':
+      return db.collection('job_state').onSnapshot(q=>{ state.jobState = new Map(q.docs.map(d=>[d.id,d.data()])); cb(); });
+    case 'findings':
+      return db.collection('findings').orderBy('createdAt','desc').limit(200).onSnapshot(q=>{ state.findings = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+    case 'reviews':
+      return db.collection('reviews').onSnapshot(q=>{ state.reviews = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+    case 'runs':
+      return db.collection('runs').orderBy('startedAt','desc').limit(150).onSnapshot(q=>{ state.runs = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+    case 'digests':
+      return db.collection('digests').orderBy('createdAt','desc').limit(30).onSnapshot(q=>{ state.digests = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+    case 'readiness':
+      return db.collection('readiness').onSnapshot(q=>{ state.readiness = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+    case 'deliveries':
+      return db.collection('deliveries').onSnapshot(q=>{ state.deliveries = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+    case 'programs':
+      return db.collection('programs').onSnapshot(q=>{ state.programs = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+    case 'scheduledTasksCache':
+      return db.collection('scheduledTasksCache').onSnapshot(q=>{ state.scheduledTasks = q.docs.map(d=>({id:d.id,...d.data()})); cb(); });
+  }
+  return null;
+}
+
+/* always-on header subscriptions, independent of the active tab */
+function subscribeHeader(){
+  db.doc('settings/general').onSnapshot(s=>{ state.settings.general = s.exists ? s.data() : null; renderModePill(); });
+  db.collection('connectorStatus').onSnapshot(q=>{ state.connectorStatus = new Map(q.docs.map(d=>[d.id,d.data()])); renderConnStrip(); });
+  db.collection('runs').orderBy('startedAt','desc').limit(20).onSnapshot(q=>{
+    const rows = q.docs.map(d=>({id:d.id,...d.data()}));
+    if(!state.runs.length) state.runs = rows;
+    renderHeartbeatNote();
+  });
+  db.collection('findings').where('status','==','open').onSnapshot(q=>{
+    const ids = new Set(state.findings.map(f=>f.id));
+    q.docs.forEach(d=>{ if(!ids.has(d.id)) state.findings.push({id:d.id,...d.data()}); });
+    renderTabStrip();
+  });
+}
+
+/* ======================== boot ======================== */
+(async function boot(){
+  try{
+    db = await claude.use('db');
+  }catch(e){ db = null; }
+  if(!db){
+    document.getElementById('main').innerHTML = `<div class="empty" style="margin-top:40px">Argus needs the db capability, which isn't available in this view.</div>`;
+    return;
+  }
+  try{ await seedIfMissing(); }catch(e){ /* non-fatal; views still render from whatever exists */ }
+  subscribeHeader();
+  navigate();
+})();
+</script>
