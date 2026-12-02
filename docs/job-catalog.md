@@ -15,7 +15,9 @@ Every job has two halves. The **deterministic step** runs on every due cycle: pl
 | Daily Sweep | `sql.prod`, `work-tracker`, `mail-chat`, `bi-model` | Pull error-log rows, pipeline run statuses, unread follow-ups, stale work-tracker items | Rank and triage in one batched pass; draft follow-up work items against `standing-orders/ado-ticket-rules.md` | Daily |
 | Daily Digest | none (reads Argus's own stored history) | — | Summarize the day | Once, end of day |
 | Weekly Summary | none | — | Summarize the week | Once, end of week |
-| Heartbeat / Housekeeping | all (ping sweep) | Apply pending console actions; refresh cursors for every due job; ping every bound capability and record its status | Flags that a reasoning pass is needed — does no reasoning itself | Hourly during the day on weekdays, a few times a day on weekends |
+| Heartbeat / Housekeeping | all (ping sweep) | Apply pending console actions; refresh cursors for every due job; ping every bound capability and record its status | Flags that a reasoning pass is needed — does no reasoning itself | Every 30 min during the day on weekdays |
+
+**Two different frequencies, don't conflate them.** The "Frequency" column above is how often a *reasoning* pass looks at whatever's been flagged (e.g. "Daily" for the AM reasoning pass). It's separate from `job_state.<jobId>.cadence`, the field `heartbeat.md` §3 actually checks to decide whether to refresh a job's cursor/delta this cycle (`every_heartbeat`, `every_2h`, or `none` for a job with no procedure written yet) — a job can be checked for deltas every 30 minutes while still only being reasoned about once a day.
 
 ## Build order
 

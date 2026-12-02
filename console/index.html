@@ -263,29 +263,33 @@ const CAP_ICONS = {
   'facilities':   SVG_OPEN+'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2 2.8-2.8z"></path></svg>',
 };
 
+// `freq` is display text for the Jobs tab (how often the REASONING pass looks at this job).
+// `cadence` is the separate, machine-checked field heartbeat.md uses to decide whether this
+// job's cursor/delta-detection step (section 3) is due this cycle — see docs/job-catalog.md's
+// note on the distinction. 'none' means no cursor/delta procedure exists for this job yet.
 const JOB_CATALOG = [
-  {id:'proposed-item-readiness', name:'Proposed-item readiness', dependsOn:['work-tracker'],
+  {id:'proposed-item-readiness', name:'Proposed-item readiness', dependsOn:['work-tracker'], cadence:'every_heartbeat',
     det:'List Proposed-state items, diff last-changed vs cursor', reasoning:'Completeness check vs ado-ticket-rules.md; draft exact edits', freq:'Daily'},
-  {id:'quality-gate-deliveries', name:'Quality Gate & Deliveries', dependsOn:['work-tracker','code-host','sql.test'],
+  {id:'quality-gate-deliveries', name:'Quality Gate & Deliveries', dependsOn:['work-tracker','code-host','sql.test'], cadence:'every_heartbeat',
     det:'List Ready-state items, diff last-changed', reasoning:'Go / Fix first / Ask verdict; start delivery on Go', freq:'Daily'},
-  {id:'delivery-nudge', name:'Delivery nudge', dependsOn:[],
+  {id:'delivery-nudge', name:'Delivery nudge', dependsOn:[], cadence:'none',
     det:'Check branch/PR activity + stop-rule conditions', reasoning:'Word a nudge, or escalate to Ask', freq:'Every heartbeat (active deliveries only)'},
-  {id:'pr-review-sweep', name:'PR Review Sweep', dependsOn:['code-host'],
+  {id:'pr-review-sweep', name:'PR Review Sweep', dependsOn:['code-host'], cadence:'every_heartbeat',
     det:'Diff updatedAt / head SHA / comment count vs cursor', reasoning:'Full review; Go / Fix / Ask verdict', freq:'Mid-morning & mid-afternoon'},
-  {id:'own-open-prs', name:'Own Open PRs', dependsOn:['code-host'],
+  {id:'own-open-prs', name:'Own Open PRs', dependsOn:['code-host'], cadence:'every_heartbeat',
     det:'New-comment count, behind-by-commits, reviewer/approval state, automated-review clearance', reasoning:'Reply, fix clear defects, update stale branch', freq:'Daily reasoning pass'},
-  {id:'resolved-handoff-check', name:'Resolved Handoff Check', dependsOn:['work-tracker','code-host','sql.test'],
+  {id:'resolved-handoff-check', name:'Resolved Handoff Check', dependsOn:['work-tracker','code-host','sql.test'], cadence:'every_heartbeat',
     det:'Gather what changed: files, scripts, config/parameter entries', reasoning:'Draft handoff text where the gather leaves a gap', freq:'Daily Quality Gate pass'},
-  {id:'critical-program-health', name:'Critical Program Health', dependsOn:['sql.prod'],
+  {id:'critical-program-health', name:'Critical Program Health', dependsOn:['sql.prod'], cadence:'every_2h',
     det:'Query run log vs threshold', reasoning:'Phrase an alert on unclear failures', freq:'Every 2 hours'},
-  {id:'deploy-readiness', name:'Deploy Readiness', dependsOn:['code-host','sql.test','sql.prod','scheduler'],
+  {id:'deploy-readiness', name:'Deploy Readiness', dependsOn:['code-host','sql.test','sql.prod','scheduler'], cadence:'none',
     det:'Pull staging commits + SQL-applied-on-test flags', reasoning:'Four-point Ready/Not-ready judgment', freq:'Daily'},
-  {id:'daily-sweep', name:'Daily Sweep', dependsOn:['sql.prod','work-tracker','mail-chat','bi-model'],
+  {id:'daily-sweep', name:'Daily Sweep', dependsOn:['sql.prod','work-tracker','mail-chat','bi-model'], cadence:'none',
     det:'Pull error rows, pipeline statuses, follow-ups, stale items', reasoning:'Rank/triage; draft follow-up items', freq:'Daily'},
-  {id:'daily-digest', name:'Daily Digest', dependsOn:[], det:'—', reasoning:'Summarize the day', freq:'End of day'},
-  {id:'weekly-summary', name:'Weekly Summary', dependsOn:[], det:'—', reasoning:'Summarize the week', freq:'End of week'},
-  {id:'heartbeat', name:'Heartbeat / Housekeeping', dependsOn:['(all, ping sweep)'],
-    det:'Apply pending actions; refresh cursors; ping capabilities', reasoning:'(none — flags only)', freq:'Hourly weekdays, a few times on weekends'},
+  {id:'daily-digest', name:'Daily Digest', dependsOn:[], cadence:'none', det:'—', reasoning:'Summarize the day', freq:'End of day'},
+  {id:'weekly-summary', name:'Weekly Summary', dependsOn:[], cadence:'none', det:'—', reasoning:'Summarize the week', freq:'End of week'},
+  {id:'heartbeat', name:'Heartbeat / Housekeeping', dependsOn:['(all, ping sweep)'], cadence:'none',
+    det:'Apply pending actions; refresh cursors; ping capabilities', reasoning:'(none — flags only)', freq:'Every 30 min, 8am-4:30pm weekdays'},
 ];
 
 const TABS = [
@@ -392,7 +396,7 @@ async function seedIfMissing(){
     const ref = db.doc('job_state/'+job.id);
     const s = await ref.get();
     if(!s.exists){
-      await ref.set({jobId:job.id, lastRunAt:null, cursor:{}, needsReasoning:false, status:'never_run', lastError:null, dependsOn:job.dependsOn, liveEnabled:false});
+      await ref.set({jobId:job.id, lastRunAt:null, cursor:{}, needsReasoning:false, status:'never_run', lastError:null, dependsOn:job.dependsOn, liveEnabled:false, cadence:job.cadence});
     }
   }
 }

@@ -20,7 +20,13 @@ Read `settings/general.mode` first — it gates this whole section, per `standin
 
 ## 3. Refresh cursors and flag deltas
 
-For each job in `job_state` whose cadence is due this cycle, and whose every `dependsOn` capability is currently `bound`, `enabled`, and not `down`:
+Every `job_state` doc carries a `cadence` field — this is the only thing that decides whether this section touches a given job this cycle, so check it fresh every run, never from memory of a prior run's conclusion:
+
+- `"every_heartbeat"` — due every cycle this section runs.
+- `"every_2h"` — due if `lastRunAt` is null or at least ~110 minutes have passed (small buffer under 2h for dispatch jitter).
+- `"none"` — **never** due. No cursor/delta procedure exists for this job yet; skip it with reason "no retrieval procedure implemented yet" and move on. Today that's `delivery-nudge`, `deploy-readiness`, `daily-sweep`, `daily-digest`, `weekly-summary`, `heartbeat` itself.
+
+As of this writing, the jobs with a real procedure below (and `cadence: "every_heartbeat"`) are: `proposed-item-readiness`, `quality-gate-deliveries`, `resolved-handoff-check` (the work-tracker rule), and `pr-review-sweep`, `own-open-prs` (the PR rule). `critical-program-health` (`cadence: "every_2h"`) has its own rule further down. Do not skip any of these five with "no retrieval procedure" — that reason only applies to the `cadence: "none"` jobs listed above. For a job whose `cadence` is due, also confirm every `dependsOn` capability is currently `bound`, `enabled`, and not `down` before running its rule:
 
 Cursors are never time-window comparisons (`updatedAt` ranges, "stuff since last run") — the ~15-minute cron dispatch jitter makes a window-based check both miss things (a job fires a few minutes late and a delta that landed just before the window opened falls outside it) and double-count things (overlapping windows across two runs). Every cursor below is instead a **state fingerprint**: something that either changed or didn't, independent of exactly when the heartbeat happened to fire.
 
