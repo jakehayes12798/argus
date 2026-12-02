@@ -45,7 +45,7 @@ Cursors are never time-window comparisons (`updatedAt` ranges, "stuff since last
 
 **Critical Program Health**: no cursor at all. It's already a cheap, single live threshold query every cycle per the job catalog — "did it change" isn't the relevant question, so skip delta-detection for this job entirely and let its own cadence (every 2h) decide when it runs.
 
-**First-ever run for any job** (no stored cursor yet): there's nothing to compare against, so treat every in-scope item as new — set `needsReasoning: true` and `changedIds` to the full scope. This needs no special-casing in the logic above; an empty/missing stored map naturally makes every id look "new."
+**First-ever run for any job** (no stored cursor yet): write the full in-scope map as the new baseline cursor, exactly as any other run would — but do **not** set `needsReasoning` or populate `changedIds` from it. A pre-existing backlog isn't a delta; it was simply never tracked before today, and treating hundreds of old items as "new" would hand the next reasoning pass an unreasonable, expensive pile with no real signal in it. Reasoning starts catching genuine deltas from the *next* cycle onward, once there's a real prior baseline to diff against. This does need explicit handling, not just "an empty map makes everything look new" — check for a missing/empty stored cursor explicitly and skip the flagging step on that specific run.
 
 **Efficiency note**: always write `changedIds` (the specific ids that triggered the delta), not just the boolean. The reasoning pass that picks this up should re-examine only those ids, not re-fetch and re-read the job's entire scope.
 
