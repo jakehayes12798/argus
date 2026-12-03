@@ -19,3 +19,4 @@ Delete or rewrite the `*.local.md` files for the new employer's actual rules (ne
 - `handoff-checklist.local.md` / `.example.md` — real rules for what a Resolved-bound item's handoff must contain.
 - `code-host-scope.local.md` / `.example.md` — real org/login and PR scope for Own Open PRs and PR Review Sweep.
 - `program-health-scope.local.md` / `.example.md` — real schema, perf gotchas, and query shape for Program Health (every active program, not a curated "critical" subset).
+- `daily-sweep-scope.local.md` / `.example.md` — real query shapes for Daily Sweep's error-log and stale-item legs, and why its `mail-chat`/`bi-model` legs are dropped for now.

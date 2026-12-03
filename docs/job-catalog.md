@@ -12,7 +12,7 @@ Every job has two halves. The **deterministic step** runs on every due cycle: pl
 | Resolved Handoff Check | `work-tracker`, `code-host`, `sql.test` | For items moving to/into a Resolved-equivalent state: gather what actually changed — files, scripts, config/parameter entries | Draft the handoff text, but only to fill a gap the deterministic gather couldn't resolve on its own | Folded into the daily Quality Gate pass |
 | Program Health | `sql.prod` | Query the run log for every active program (no curated "critical" subset); compare status/duration against a threshold | Only to phrase an alert when a failure isn't a clean, known error code | Every 2 hours |
 | Deploy Readiness | `code-host`, `sql.test`, `sql.prod`, `scheduler` | Pull staging commits and SQL-applied-on-test flags for tagged items | Four-point Ready/Not-ready judgment (commits in staging, SQL applied to test not prod, scripts compatible with prod schema, handoff matches the diff) | Daily |
-| Daily Sweep | `sql.prod`, `work-tracker`, `mail-chat`, `bi-model` | Pull error-log rows, pipeline run statuses, unread follow-ups, stale work-tracker items | Rank and triage in one batched pass; draft follow-up work items against `standing-orders/ado-ticket-rules.md` | Daily |
+| Daily Sweep | `sql.prod`, `work-tracker` | Pull error-log rows (capped per-program sample, not a full dump) and stale work-tracker items (`mail-chat`/`bi-model` dropped for now — no real queryable signal existed for either; see `config/policies/daily-sweep-scope.local.md`) | Rank and triage in one batched pass; draft follow-up work items against `standing-orders/ado-ticket-rules.md` | Daily |
 | Daily Digest | none (reads Argus's own stored history) | — | Summarize the day | Once, end of day |
 | Weekly Summary | none | — | Summarize the week | Once, end of week |
 | Heartbeat / Housekeeping | all (ping sweep) | Apply pending console actions; refresh cursors for every due job; ping every bound capability and record its status | Flags that a reasoning pass is needed — does no reasoning itself | Every 30 min during the day on weekdays |
@@ -26,4 +26,5 @@ Every job has two halves. The **deterministic step** runs on every due cycle: pl
 3. PR Review Sweep + Own Open PRs.
 4. Program Health (cheap, single-capability — a good second smoke test).
 5. Daily Digest.
-6. Everything else: Deploy Readiness, the rest of Daily Sweep, Weekly Summary, delivery nudges.
+6. Daily Sweep (real scope narrowed to `sql.prod` + `work-tracker`; `mail-chat`/`bi-model` dropped, no real signal existed for either).
+7. Everything else: Deploy Readiness, Weekly Summary, delivery nudges.

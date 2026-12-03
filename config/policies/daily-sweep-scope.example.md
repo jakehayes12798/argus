@@ -1,0 +1,8 @@
+# Daily Sweep scope — local policy (example)
+
+Copy to `daily-sweep-scope.local.md` and fill in for real. This is the shape, not the content.
+
+- Daily Sweep's four dependencies in the original job catalog (`sql.prod`, `work-tracker`, `mail-chat`, `bi-model`) are a sketch, not a promise — confirm each one actually has real, queryable content in your environment before wiring it in. It's entirely normal for one or two to have no real signal yet (no real recurring pipeline, no queryable "follow-up" concept in the bound connector) — drop those legs rather than inventing a scope nobody asked for, same as any other job in this system.
+- For an "error log" source: find the real table/view that holds individual error messages (not just a pass/fail run status — that's likely a different, cheaper job's territory already). Check real volume before designing the query — a single noisy source can produce hundreds of near-duplicate rows a day; a capped per-source sample (not "pull everything") is usually the right shape.
+- For a "stale work item" definition: pick a real threshold empirically (how many items actually fall into 7/14/30-day buckets in this environment) rather than guessing a number — and write down which value you picked and why, since it's just a number, trivially wrong, and trivially fixed later.
+- For a "follow-up" mail/chat definition: confirm the bound connector can actually filter on whatever signal the person described (a flag, a category, a mention) before building a cursor around it — a connector's query language may look like it supports something (e.g. `is:flagged`-style syntax) while actually falling back to literal keyword search. Test it against a case you know the real answer to before trusting it.
