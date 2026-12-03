@@ -20,4 +20,12 @@ Nothing in this repo should ever name a specific company, GitHub org, or MCP ser
 
 ## Status
 
-Early scaffold. See the plan this was built from for the full architecture, job catalog, and build order.
+Argus is an evolving build-out, not a claim that every catalogued job already runs. `docs/job-catalog.md` is the roadmap as well as the spec — a job with `cadence: "none"` in `standing-orders/heartbeat.md` is deliberately dormant (its deterministic procedure isn't written yet, or its real-world scope hasn't been confirmed), not a bug. `heartbeat.md` is the operational source of truth for which cursor procedures actually exist today; update it alongside the catalog and console whenever a job's readiness changes. See the plan this was built from for the full architecture, job catalog, and build order.
+
+## Working on Argus
+
+1. Read `docs/capabilities.md` and `docs/job-catalog.md` first.
+2. Read `standing-orders/heartbeat.md` before touching any cursor or cadence behavior.
+3. Confirm the real environment scope in the relevant `config/policies/*.local.md` file — never infer scope from the generic `.example.md` template.
+4. Keep the console's job catalog, `docs/job-catalog.md`, and the standing-orders files consistent whenever a job changes.
+5. Prefer Observe mode while validating a new integration; only flip a job's `liveEnabled` once its real-world actions have been reviewed.
