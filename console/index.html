@@ -364,6 +364,8 @@ const state = {
   findings: [],
   reviews: [],
   runs: [],
+  programs: [],
+  lastHeartbeatRun: null,
   digests: [],
   readiness: [],
   deliveries: [],
@@ -410,7 +412,7 @@ function renderModePill(){
   text.textContent = mode;
 }
 function renderHeartbeatNote(){
-  const hb = state.runs.find(r => r.jobId === 'heartbeat');
+  const hb = state.lastHeartbeatRun;
   document.getElementById('heartbeatNote').textContent = hb
     ? 'last heartbeat: '+timeAgo(hb.finishedAt || hb.startedAt)
     : 'last heartbeat: never run yet';
@@ -467,20 +469,8 @@ const VIEWS = {};
 VIEWS.overview = function(main){
   viewHeader(main, 'Overview', 'Where everything stands right now.');
 
-  const openCrit = state.findings.filter(f=>f.status==='open' && f.severity==='critical').length;
-  const openWarn = state.findings.filter(f=>f.status==='open' && f.severity==='warning').length;
-  const openInfo = state.findings.filter(f=>f.status==='open' && f.severity==='info').length;
-  const boundCaps = CAPABILITIES.filter(c => (state.capabilityMap.get(c.id)||{}).status==='bound').length;
-  const downCaps = CAPABILITIES.filter(c => (state.connectorStatus.get(c.id)||{}).status==='down').length;
-
   const cards = document.createElement('div');
   cards.className = 'grid-cards';
-  cards.innerHTML = `
-    <div class="card"><div class="label">Open findings</div><div class="big ${openCrit?'bad':openWarn?'warn':''}">${openCrit+openWarn+openInfo}</div></div>
-    <div class="card"><div class="label">Bound capabilities</div><div class="big">${boundCaps} / ${CAPABILITIES.length}</div></div>
-    <div class="card"><div class="label">Capabilities down</div><div class="big ${downCaps?'bad':'good'}">${downCaps}</div></div>
-    <div class="card"><div class="label">Open reviews</div><div class="big">${state.reviews.filter(r=>r.status!=='closed').length}</div></div>
-  `;
   main.appendChild(cards);
 
   const progSec = document.createElement('div');
@@ -488,53 +478,73 @@ VIEWS.overview = function(main){
   progSec.innerHTML = `<h2>Program health</h2>`;
   const progList = document.createElement('div');
   progList.className = 'row-list';
-  if(!state.programs?.length){
-    progList.innerHTML = `<div class="empty">No program health data yet — populated automatically once Program Health's heartbeat cycle runs (every active program, no manual registration needed).</div>`;
-  } else {
-    const SEVERITY = { stuck: 0, failing: 1 };
-    const needsAttention = state.programs
-      .filter(p => p.status === 'stuck' || p.status === 'failing')
-      .sort((a,b) => (SEVERITY[a.status]??2) - (SEVERITY[b.status]??2)
-        || (b.trippedThresholds?.length||0) - (a.trippedThresholds?.length||0)
-        || (a.name||'').localeCompare(b.name||''));
-    const okCount = state.programs.filter(p => p.status === 'ok').length;
-    const unknownCount = state.programs.length - needsAttention.length - okCount;
-
-    progList.innerHTML = needsAttention.length
-      ? needsAttention.map(p => `
-          <details class="item">
-            <summary class="item-head" style="cursor:pointer;list-style:none">
-              <span class="item-title">${escapeHtml(p.name)}</span>
-              <span class="chip ${p.status}">${escapeHtml(p.status)}</span>
-            </summary>
-            <div class="item-meta">checked ${timeAgo(p.lastCheckedAt)}${p.trippedThresholds?.length?' · '+escapeHtml(p.trippedThresholds.join(', ')):''}</div>
-            <div class="item-body" style="margin-top:6px">
-              ${p.programType?`<div class="item-meta">Program type: ${escapeHtml(p.programType)}</div>`:''}
-              ${p.sampleError?`<pre style="white-space:pre-wrap;font-size:12px;margin-top:6px">${escapeHtml(p.sampleError)}</pre>`:p.status==='stuck'?'<div class="item-meta">No error — flagged by the 6h no-end-time threshold. Not one of the known always-on service types, so this is a real candidate for a hung run.</div>':'<div class="item-meta">No error sample recorded for this program.</div>'}
-            </div>
-          </details>
-        `).join('')
-      : `<div class="empty">Nothing needs attention — ${okCount} program${okCount===1?'':'s'} healthy.</div>`;
-    if(needsAttention.length && okCount){
-      progList.innerHTML += `<div class="item-meta" style="padding:8px 2px">+ ${okCount} healthy program${okCount===1?'':'s'} not shown</div>`;
-    }
-    if(unknownCount){
-      progList.innerHTML += `<div class="item-meta" style="padding:0 2px 8px">${unknownCount} program${unknownCount===1?'':'s'} not yet checked</div>`;
-    }
-  }
   progSec.appendChild(progList);
   main.appendChild(progSec);
 
   const digSec = document.createElement('div');
   digSec.className = 'section';
   digSec.innerHTML = `<h2>Latest digest</h2>`;
-  const latest = state.digests[0];
-  digSec.innerHTML += latest
-    ? `<div class="item"><div class="item-meta">${escapeHtml(latest.kind||'daily')} · ${timeAgo(latest.createdAt)}</div><div class="item-body">${escapeHtml(latest.summary||'')}</div></div>`
-    : `<div class="empty">No digest yet — the Daily Digest job hasn't run.</div>`;
+  const digBody = document.createElement('div');
+  digSec.appendChild(digBody);
   main.appendChild(digSec);
 
-  return subscribeFor(['findings','reviews','programs','digests']);
+  function render(){
+    const openCrit = state.findings.filter(f=>f.status==='open' && f.severity==='critical').length;
+    const openWarn = state.findings.filter(f=>f.status==='open' && f.severity==='warning').length;
+    const openInfo = state.findings.filter(f=>f.status==='open' && f.severity==='info').length;
+    const boundCaps = CAPABILITIES.filter(c => (state.capabilityMap.get(c.id)||{}).status==='bound').length;
+    const downCaps = CAPABILITIES.filter(c => (state.connectorStatus.get(c.id)||{}).status==='down').length;
+
+    cards.innerHTML = `
+      <div class="card"><div class="label">Open findings</div><div class="big ${openCrit?'bad':openWarn?'warn':''}">${openCrit+openWarn+openInfo}</div></div>
+      <div class="card"><div class="label">Bound capabilities</div><div class="big">${boundCaps} / ${CAPABILITIES.length}</div></div>
+      <div class="card"><div class="label">Capabilities down</div><div class="big ${downCaps?'bad':'good'}">${downCaps}</div></div>
+      <div class="card"><div class="label">Open reviews</div><div class="big">${state.reviews.filter(r=>r.status!=='closed').length}</div></div>
+    `;
+
+    if(!state.programs?.length){
+      progList.innerHTML = `<div class="empty">No program health data yet — populated automatically once Program Health's heartbeat cycle runs (every active program, no manual registration needed).</div>`;
+    } else {
+      const SEVERITY = { stuck: 0, failing: 1 };
+      const needsAttention = state.programs
+        .filter(p => p.status === 'stuck' || p.status === 'failing')
+        .sort((a,b) => (SEVERITY[a.status]??2) - (SEVERITY[b.status]??2)
+          || (b.trippedThresholds?.length||0) - (a.trippedThresholds?.length||0)
+          || (a.name||'').localeCompare(b.name||''));
+      const okCount = state.programs.filter(p => p.status === 'ok').length;
+      const unknownCount = state.programs.length - needsAttention.length - okCount;
+
+      progList.innerHTML = needsAttention.length
+        ? needsAttention.map(p => `
+            <details class="item">
+              <summary class="item-head" style="cursor:pointer;list-style:none">
+                <span class="item-title">${escapeHtml(p.name)}</span>
+                <span class="chip ${p.status}">${escapeHtml(p.status)}</span>
+              </summary>
+              <div class="item-meta">checked ${timeAgo(p.lastCheckedAt)}${p.trippedThresholds?.length?' · '+escapeHtml(p.trippedThresholds.join(', ')):''}</div>
+              <div class="item-body" style="margin-top:6px">
+                ${p.programType?`<div class="item-meta">Program type: ${escapeHtml(p.programType)}</div>`:''}
+                ${p.sampleError?`<pre style="white-space:pre-wrap;font-size:12px;margin-top:6px">${escapeHtml(p.sampleError)}</pre>`:p.status==='stuck'?'<div class="item-meta">No error — flagged by the 6h no-end-time threshold. Not one of the known always-on service types, so this is a real candidate for a hung run.</div>':'<div class="item-meta">No error sample recorded for this program.</div>'}
+              </div>
+            </details>
+          `).join('')
+        : `<div class="empty">Nothing needs attention — ${okCount} program${okCount===1?'':'s'} healthy.</div>`;
+      if(needsAttention.length && okCount){
+        progList.innerHTML += `<div class="item-meta" style="padding:8px 2px">+ ${okCount} healthy program${okCount===1?'':'s'} not shown</div>`;
+      }
+      if(unknownCount){
+        progList.innerHTML += `<div class="item-meta" style="padding:0 2px 8px">${unknownCount} program${unknownCount===1?'':'s'} not yet checked</div>`;
+      }
+    }
+
+    const latest = state.digests[0];
+    digBody.innerHTML = latest
+      ? `<div class="item"><div class="item-meta">${escapeHtml(latest.kind||'daily')} · ${timeAgo(latest.createdAt)}</div><div class="item-body">${escapeHtml(latest.summary||'')}</div></div>`
+      : `<div class="empty">No digest yet — the Daily Digest job hasn't run.</div>`;
+  }
+  render();
+
+  return subscribeFor(['findings','reviews','programs','digests','capabilityMap','connectorStatus'], render);
 };
 
 VIEWS.inbox = function(main){
@@ -974,6 +984,7 @@ function subscribeHeader(){
   db.collection('connectorStatus').onSnapshot(q=>{ state.connectorStatus = new Map(q.docs.map(d=>[d.id,d.data()])); renderConnStrip(); });
   db.collection('runs').orderBy('startedAt','desc').limit(20).onSnapshot(q=>{
     const rows = q.docs.map(d=>({id:d.id,...d.data()}));
+    state.lastHeartbeatRun = rows.find(r=>r.jobId==='heartbeat') || null;
     if(!state.runs.length) state.runs = rows;
     renderHeartbeatNote();
   });
@@ -997,5 +1008,6 @@ function subscribeHeader(){
   setupTooltips();
   subscribeHeader();
   navigate();
+  setInterval(()=>{ renderHeartbeatNote(); renderConnStrip(); }, 60000);
 })();
 </script>
