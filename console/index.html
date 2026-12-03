@@ -147,8 +147,8 @@ main{
 .item-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 
 .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
-.chip.critical,.chip.bad,.chip.down{background:var(--bad-bg);color:var(--bad)}
-.chip.warning,.chip.degraded,.chip.fix{background:var(--warn-bg);color:var(--warn)}
+.chip.critical,.chip.bad,.chip.down,.chip.failing{background:var(--bad-bg);color:var(--bad)}
+.chip.warning,.chip.degraded,.chip.fix,.chip.stuck{background:var(--warn-bg);color:var(--warn)}
 .chip.info,.chip.ok,.chip.go{background:var(--good-bg);color:var(--good)}
 .chip.ask,.chip.unknown{background:var(--muted-bg);color:var(--ivory-soft)}
 .chip.unbound,.chip.disabled{background:var(--muted-bg);color:var(--ivory-faint)}
@@ -491,12 +491,29 @@ VIEWS.overview = function(main){
   if(!state.programs?.length){
     progList.innerHTML = `<div class="empty">No program health data yet — populated automatically once Program Health's heartbeat cycle runs (every active program, no manual registration needed).</div>`;
   } else {
-    progList.innerHTML = state.programs.map(p => `
-      <div class="item"><div class="item-head">
-        <span class="item-title">${escapeHtml(p.name)}</span>
-        <span class="chip ${p.status||'unknown'}">${escapeHtml(p.status||'unknown')}</span>
-      </div><div class="item-meta">checked ${timeAgo(p.lastCheckedAt)}</div></div>
-    `).join('');
+    const SEVERITY = { stuck: 0, failing: 1 };
+    const needsAttention = state.programs
+      .filter(p => p.status === 'stuck' || p.status === 'failing')
+      .sort((a,b) => (SEVERITY[a.status]??2) - (SEVERITY[b.status]??2)
+        || (b.trippedThresholds?.length||0) - (a.trippedThresholds?.length||0)
+        || (a.name||'').localeCompare(b.name||''));
+    const okCount = state.programs.filter(p => p.status === 'ok').length;
+    const unknownCount = state.programs.length - needsAttention.length - okCount;
+
+    progList.innerHTML = needsAttention.length
+      ? needsAttention.map(p => `
+          <div class="item"><div class="item-head">
+            <span class="item-title">${escapeHtml(p.name)}</span>
+            <span class="chip ${p.status}">${escapeHtml(p.status)}</span>
+          </div><div class="item-meta">checked ${timeAgo(p.lastCheckedAt)}${p.trippedThresholds?.length?' · '+escapeHtml(p.trippedThresholds.join(', ')):''}</div></div>
+        `).join('')
+      : `<div class="empty">Nothing needs attention — ${okCount} program${okCount===1?'':'s'} healthy.</div>`;
+    if(needsAttention.length && okCount){
+      progList.innerHTML += `<div class="item-meta" style="padding:8px 2px">+ ${okCount} healthy program${okCount===1?'':'s'} not shown</div>`;
+    }
+    if(unknownCount){
+      progList.innerHTML += `<div class="item-meta" style="padding:0 2px 8px">${unknownCount} program${unknownCount===1?'':'s'} not yet checked</div>`;
+    }
   }
   progSec.appendChild(progList);
   main.appendChild(progSec);
