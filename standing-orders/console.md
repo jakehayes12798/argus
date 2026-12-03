@@ -10,7 +10,7 @@ What the Argus console (a Claude Artifact) renders, and what it writes. Not re-r
 - `reviews` → Reviews tab. Each doc carries `kind: 'pr'|'work-item'` — a PR review renders the existing repo/PR-link/Approve layout; a work-item review (`workItemId`, `workItemType`, `workItemUrl`, `title`, `verdict: go|fix|ask`, `draftComments`, optional `fieldEdit` for a drafted field write like Handoff Documentation) renders as "{Type} #{id} — {title}" with "Apply handoff doc" in place of "Approve" when `fieldEdit` is set, else "Post comment". Both kinds share the same verdict chip classes (`go`/`fix`/`ask`) and the same Skip/queue-a-request mechanics below.
 - `runs` → History (filterable; shows `jobsSkipped` reasons inline).
 - `digests` → Reports / Overview digest list.
-- `programs` → Overview critical-program lights.
+- `programs` → Overview program-health lights (every active program, heartbeat-populated — no curated subset).
 - `readiness`, `deliveries` → Reports / Inbox rows as relevant.
 - `scheduledTasksCache` → Scheduled Tasks tab.
 
@@ -18,7 +18,7 @@ What the Argus console (a Claude Artifact) renders, and what it writes. Not re-r
 
 Two kinds of action, and the distinction matters — don't blur them:
 
-- **Instant** (the page writes directly, no job round-trip): Mark done / Snooze / Dismiss / Reopen on a finding; editing `settings` (mode, cadence, voice, program registry, Connectors panel bindings). None of these are destructive or need a job's judgment to apply safely.
+- **Instant** (the page writes directly, no job round-trip): Mark done / Snooze / Dismiss / Reopen on a finding; editing `settings` (mode, cadence, voice, Connectors panel bindings). None of these are destructive or need a job's judgment to apply safely.
 - **Deferred** (the page writes a `requests` doc; the next relevant job applies it and marks it `applied`): Post a comment, Approve a PR, Create a work item, Reply to a follow-up, "run this job now." These either have external side effects or need the job's own logic to execute correctly.
 
 ## Modes shown in the UI

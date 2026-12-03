@@ -280,8 +280,8 @@ const JOB_CATALOG = [
     det:'New-comment count, behind-by-commits, reviewer/approval state, automated-review clearance', reasoning:'Reply, fix clear defects, update stale branch', freq:'Daily reasoning pass'},
   {id:'resolved-handoff-check', name:'Resolved Handoff Check', dependsOn:['work-tracker','code-host','sql.test'], cadence:'every_heartbeat',
     det:'Gather what changed: files, scripts, config/parameter entries', reasoning:'Draft handoff text where the gather leaves a gap', freq:'Daily Quality Gate pass'},
-  {id:'critical-program-health', name:'Critical Program Health', dependsOn:['sql.prod'], cadence:'every_2h',
-    det:'Query run log vs threshold', reasoning:'Phrase an alert on unclear failures', freq:'Every 2 hours'},
+  {id:'program-health', name:'Program Health', dependsOn:['sql.prod'], cadence:'every_2h',
+    det:'Query run log for every active program vs threshold (no curated subset)', reasoning:'Phrase an alert on unclear failures', freq:'Every 2 hours'},
   {id:'deploy-readiness', name:'Deploy Readiness', dependsOn:['code-host','sql.test','sql.prod','scheduler'], cadence:'none',
     det:'Pull staging commits + SQL-applied-on-test flags', reasoning:'Four-point Ready/Not-ready judgment', freq:'Daily'},
   {id:'daily-sweep', name:'Daily Sweep', dependsOn:['sql.prod','work-tracker','mail-chat','bi-model'], cadence:'none',
@@ -485,11 +485,11 @@ VIEWS.overview = function(main){
 
   const progSec = document.createElement('div');
   progSec.className = 'section';
-  progSec.innerHTML = `<h2>Critical programs</h2>`;
+  progSec.innerHTML = `<h2>Program health</h2>`;
   const progList = document.createElement('div');
   progList.className = 'row-list';
   if(!state.programs?.length){
-    progList.innerHTML = `<div class="empty">No programs registered yet — add them under Settings once Critical Program Health is wired up.</div>`;
+    progList.innerHTML = `<div class="empty">No program health data yet — populated automatically once Program Health's heartbeat cycle runs (every active program, no manual registration needed).</div>`;
   } else {
     progList.innerHTML = state.programs.map(p => `
       <div class="item"><div class="item-head">
