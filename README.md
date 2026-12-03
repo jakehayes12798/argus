@@ -20,7 +20,7 @@ Nothing in this repo should ever name a specific company, GitHub org, or MCP ser
 
 ## Status
 
-Argus is an evolving build-out, not a claim that every catalogued job already runs. `docs/job-catalog.md` is the roadmap as well as the spec — a job with `cadence: "none"` in `standing-orders/heartbeat.md` is deliberately dormant (its deterministic procedure isn't written yet, or its real-world scope hasn't been confirmed), not a bug. `heartbeat.md` is the operational source of truth for which cursor procedures actually exist today; update it alongside the catalog and console whenever a job's readiness changes. See the plan this was built from for the full architecture, job catalog, and build order.
+Argus is an evolving build-out, not a claim that every catalogued job already runs. `docs/job-catalog.md` is the roadmap as well as the spec — a job with `cadence: "none"` in `standing-orders/heartbeat.md` isn't necessarily a gap: some are jobs whose procedure isn't written yet (a real gap), others are `"none"` permanently by design (a job that runs on its own schedule with no heartbeat-tracked cursor at all, like Daily Digest). `heartbeat.md` spells out which is which for every job currently `"none"`; update it alongside the catalog and console whenever a job's readiness changes. See the plan this was built from for the full architecture, job catalog, and build order.
 
 ## Working on Argus
 
