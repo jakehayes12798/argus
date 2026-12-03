@@ -283,7 +283,7 @@ const JOB_CATALOG = [
   {id:'program-health', name:'Program Health', dependsOn:['sql.prod'], cadence:'every_2h',
     det:'Query run log for every active program vs threshold (no curated subset)', reasoning:'Phrase an alert on unclear failures', freq:'Every 2 hours'},
   {id:'deploy-readiness', name:'Deploy Readiness', dependsOn:['code-host','sql.test','sql.prod','scheduler'], cadence:'none',
-    det:'Pull staging commits + SQL-applied-on-test flags', reasoning:'Four-point Ready/Not-ready judgment', freq:'Daily'},
+    det:'Per Resolved+Ready-to-Deploy item: discover its real repo/PR, check SQL objects on test/prod', reasoning:'Four-point Ready/Not-ready judgment', freq:'Daily'},
   {id:'daily-sweep', name:'Daily Sweep', dependsOn:['sql.prod','work-tracker'], cadence:'none',
     det:'Pull error-log rows (capped sample) and stale work items', reasoning:'Rank/triage; draft follow-up items', freq:'Daily'},
   {id:'daily-digest', name:'Daily Digest', dependsOn:[], cadence:'none', det:'—', reasoning:'Summarize the day', freq:'End of day'},

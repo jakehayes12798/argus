@@ -20,3 +20,4 @@ Delete or rewrite the `*.local.md` files for the new employer's actual rules (ne
 - `code-host-scope.local.md` / `.example.md` — real org/login and PR scope for Own Open PRs and PR Review Sweep.
 - `program-health-scope.local.md` / `.example.md` — real schema, perf gotchas, and query shape for Program Health (every active program, not a curated "critical" subset).
 - `daily-sweep-scope.local.md` / `.example.md` — real query shapes for Daily Sweep's error-log and stale-item legs, and why its `mail-chat`/`bi-model` legs are dropped for now.
+- `deploy-readiness-scope.local.md` / `.example.md` — real "Ready to Deploy" tag + Resolved-state scope, how a work item's repo/PR is discovered per item (no repo-wide "staging branch" convention exists), and the SQL object-existence-check mechanism.
