@@ -605,10 +605,33 @@ VIEWS.inbox = function(main){
 };
 
 VIEWS.reviews = function(main){
-  viewHeader(main, 'Reviews', 'PR and work-item verdicts. Actions here queue a request for the next pass to apply.');
-  const list = document.createElement('div');
-  list.className = 'row-list';
-  main.appendChild(list);
+  viewHeader(main, 'Reviews', 'PR and work-item verdicts, scoped to Jake’s own PRs and assigned work items only.');
+
+  const legend = document.createElement('div');
+  legend.className = 'item-meta';
+  legend.style.cssText = 'margin-bottom:10px;line-height:1.6';
+  legend.innerHTML = `
+    <span class="chip go">go</span> ready as-is, no blocking issues &nbsp;
+    <span class="chip fix">fix</span> needs a fix first, see the draft below &nbsp;
+    <span class="chip ask">ask</span> ambiguous, needs your call
+    <br>Approve / Post comment / Apply handoff doc only <b>queue</b> the action — nothing happens until Argus is in Live mode and that job's live-write is turned on in Settings. Skip acts immediately, no external effect either way.
+  `;
+  main.appendChild(legend);
+
+  const wrap = document.createElement('div');
+  const prSec = document.createElement('details');
+  prSec.open = true;
+  const wiSec = document.createElement('details');
+  wiSec.open = true;
+  const prList = document.createElement('div'); prList.className = 'row-list';
+  const wiList = document.createElement('div'); wiList.className = 'row-list';
+  prSec.innerHTML = `<summary style="cursor:pointer;font-weight:600;margin:10px 0">Pull requests</summary>`;
+  wiSec.innerHTML = `<summary style="cursor:pointer;font-weight:600;margin:10px 0">Work items</summary>`;
+  prSec.appendChild(prList);
+  wiSec.appendChild(wiList);
+  wrap.appendChild(prSec);
+  wrap.appendChild(wiSec);
+  main.appendChild(wrap);
 
   function headFor(r){
     if(r.kind==='work-item'){
@@ -619,32 +642,37 @@ VIEWS.reviews = function(main){
   }
   function actionsFor(r){
     if(r.kind==='work-item'){
-      const primary = r.fieldEdit ? `<button class="btn primary" data-act="write-work-item-field">Apply handoff doc</button>`
-                                   : `<button class="btn primary" data-act="post-comment">Post comment</button>`;
-      return `${primary}<button class="btn" data-act="skip">Skip</button>`;
+      const primary = r.fieldEdit
+        ? `<button class="btn primary" data-act="write-work-item-field" title="Queues the drafted text below to be merged into this item's Handoff Documentation field, once Live + this job's live-write are on.">Apply handoff doc</button>`
+        : `<button class="btn primary" data-act="post-comment" title="Queues the drafted comment below to be posted on this work item, once Live + this job's live-write are on.">Post comment</button>`;
+      return `${primary}<button class="btn" data-act="skip" title="Closes this review now. No Azure DevOps action — just removes it from your queue.">Skip</button>`;
     }
-    return `<button class="btn primary" data-act="approve-pr">Approve</button>
-      <button class="btn" data-act="post-comment">Post comment</button>
-      <button class="btn" data-act="skip">Skip</button>`;
+    return `<button class="btn primary" data-act="approve-pr" title="Queues a GitHub 'Approve' review for this PR, once Live + this job's live-write are on.">Approve</button>
+      <button class="btn" data-act="post-comment" title="Queues the drafted comment below to be posted as a PR review comment, once Live + this job's live-write are on.">Post comment</button>
+      <button class="btn" data-act="skip" title="Closes this review now. No GitHub action — just removes it from your queue.">Skip</button>`;
   }
-  function render(){
-    if(!state.reviews.length){
-      list.innerHTML = `<div class="empty">No reviews yet — nothing's turned up anything to look at.</div>`;
-      return;
-    }
-    list.innerHTML = state.reviews.map(r => `
+  function rowHtml(r){
+    return `
       <div class="item" data-id="${r.id}">
         <div class="item-head">
           ${headFor(r)}
-          <span class="chip ${r.verdict||'ask'}">${escapeHtml(r.verdict||'pending')}</span>
+          <span class="chip ${r.verdict||'ask'}" title="${r.verdict==='go'?'Ready as-is, no blocking issues':r.verdict==='fix'?'Needs a fix first, see the draft below':'Ambiguous, needs your call'}">${escapeHtml(r.verdict||'pending')}</span>
         </div>
         <div class="item-meta">updated ${timeAgo(r.updatedAt)}</div>
         <div class="item-body">${escapeHtml(r.draftComments||'')}</div>
         <div class="item-actions">${actionsFor(r)}</div>
       </div>
-    `).join('');
+    `;
   }
-  list.addEventListener('click', async (e)=>{
+  function render(){
+    const prs = state.reviews.filter(r=>r.kind!=='work-item');
+    const wis = state.reviews.filter(r=>r.kind==='work-item');
+    prSec.querySelector('summary').textContent = `Pull requests (${prs.length})`;
+    wiSec.querySelector('summary').textContent = `Work items (${wis.length})`;
+    prList.innerHTML = prs.length ? prs.map(rowHtml).join('') : `<div class="empty">No open PR reviews.</div>`;
+    wiList.innerHTML = wis.length ? wis.map(rowHtml).join('') : `<div class="empty">No work-item reviews.</div>`;
+  }
+  wrap.addEventListener('click', async (e)=>{
     const btn = e.target.closest('button[data-act]');
     if(!btn) return;
     const id = btn.closest('.item').dataset.id;
@@ -658,7 +686,7 @@ VIEWS.reviews = function(main){
       await db.collection('requests').add({
         kind:btn.dataset.act, refId:id, jobId:review.jobId||null, payload:{}, createdAt:new Date().toISOString(), status:'pending'
       });
-      toast('Queued — the next pass will apply this.');
+      toast('Queued — applies once Live mode + this job\'s live-write are on.');
     }catch(err){ toast('Could not queue — '+err.code); }
   });
   render();
