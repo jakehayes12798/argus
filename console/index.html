@@ -277,7 +277,7 @@ const JOB_CATALOG = [
   {id:'pr-review-sweep', name:'PR Review Sweep', dependsOn:['code-host'], cadence:'none',
     det:'Diff updatedAt / head SHA / comment count vs cursor', reasoning:'Full review; Go / Fix / Ask verdict', freq:'Mid-morning & mid-afternoon'},
   {id:'own-open-prs', name:'Own Open PRs', dependsOn:['code-host'], cadence:'every_heartbeat',
-    det:'New-comment count, behind-by-commits, reviewer/approval state, automated-review clearance', reasoning:'Reply, fix clear defects, update stale branch', freq:'Daily reasoning pass'},
+    det:'New-comment count, behind-by-commits, reviewer/approval state, automated-review clearance', reasoning:'Go / Fix / Ask verdict; Fix/Ask drafted to Reviews', freq:'Daily reasoning pass'},
   {id:'resolved-handoff-check', name:'Resolved Handoff Check', dependsOn:['work-tracker','code-host','sql.test'], cadence:'every_heartbeat',
     det:'Gather what changed: files, scripts, config/parameter entries', reasoning:'Draft handoff text where the gather leaves a gap', freq:'Daily Quality Gate pass'},
   {id:'program-health', name:'Program Health', dependsOn:['sql.prod'], cadence:'every_2h',
@@ -621,15 +621,21 @@ VIEWS.reviews = function(main){
   const wrap = document.createElement('div');
   const prSec = document.createElement('details');
   prSec.open = true;
+  const ownSec = document.createElement('details');
+  ownSec.open = true;
   const wiSec = document.createElement('details');
   wiSec.open = true;
   const prList = document.createElement('div'); prList.className = 'row-list';
+  const ownList = document.createElement('div'); ownList.className = 'row-list';
   const wiList = document.createElement('div'); wiList.className = 'row-list';
-  prSec.innerHTML = `<summary style="cursor:pointer;font-weight:600;margin:10px 0">Pull requests</summary>`;
+  prSec.innerHTML = `<summary style="cursor:pointer;font-weight:600;margin:10px 0">Pull requests</summary><div class="item-meta" style="margin:-4px 0 8px">PRs where you've been asked to review.</div>`;
+  ownSec.innerHTML = `<summary style="cursor:pointer;font-weight:600;margin:10px 0">Own PRs</summary><div class="item-meta" style="margin:-4px 0 8px">Your own open PRs, only where something needs you — healthy (go) ones aren't shown.</div>`;
   wiSec.innerHTML = `<summary style="cursor:pointer;font-weight:600;margin:10px 0">Work items</summary>`;
   prSec.appendChild(prList);
+  ownSec.appendChild(ownList);
   wiSec.appendChild(wiList);
   wrap.appendChild(prSec);
+  wrap.appendChild(ownSec);
   wrap.appendChild(wiSec);
   main.appendChild(wrap);
 
@@ -638,25 +644,30 @@ VIEWS.reviews = function(main){
       const link = /^https:\/\//.test(r.workItemUrl||'') ? escapeHtml(r.workItemUrl) : '#';
       return `<span class="item-title">${escapeHtml(r.workItemType||'Item')} <a href="${link}" target="_blank" rel="noopener">#${escapeHtml(String(r.workItemId||''))}</a> — ${escapeHtml(r.title||'')}</span>`;
     }
-    return `<span class="item-title">${escapeHtml(r.repo||'')} — <a href="${/^https:\/\//.test(r.prUrl||'')?escapeHtml(r.prUrl):'#'}" target="_blank" rel="noopener">PR</a></span>`;
+    const titleText = r.title ? ` — ${escapeHtml(r.title)}` : '';
+    return `<span class="item-title">${escapeHtml(r.repo||'')} — <a href="${/^https:\/\//.test(r.prUrl||'')?escapeHtml(r.prUrl):'#'}" target="_blank" rel="noopener">PR${r.prNumber?' #'+escapeHtml(String(r.prNumber)):''}</a>${titleText}</span>`;
   }
   function actionsFor(r){
     if(r.kind==='work-item'){
       const primary = r.fieldEdit
-        ? `<button class="btn primary" data-act="write-work-item-field" title="Queues the drafted text below to be merged into this item's Handoff Documentation field, once Live + this job's live-write are on.">Apply handoff doc</button>`
-        : `<button class="btn primary" data-act="post-comment" title="Queues the drafted comment below to be posted on this work item, once Live + this job's live-write are on.">Post comment</button>`;
-      return `${primary}<button class="btn" data-act="skip" title="Closes this review now. No Azure DevOps action — just removes it from your queue.">Skip</button>`;
+        ? `<button class="btn primary" data-act="write-work-item-field" data-tip="Queues the drafted text below to be merged into this item's Handoff Documentation field, once Live + this job's live-write are on.">Apply handoff doc</button>`
+        : `<button class="btn primary" data-act="post-comment" data-tip="Queues the text below to be posted as a comment on this work item, once Live + this job's live-write are on.">Post comment</button>`;
+      return `${primary}<button class="btn" data-act="skip" data-tip="Closes this review now. No Azure DevOps action — just removes it from your queue.">Skip</button>`;
     }
-    return `<button class="btn primary" data-act="approve-pr" title="Queues a GitHub 'Approve' review for this PR, once Live + this job's live-write are on.">Approve</button>
-      <button class="btn" data-act="post-comment" title="Queues the drafted comment below to be posted as a PR review comment, once Live + this job's live-write are on.">Post comment</button>
-      <button class="btn" data-act="skip" title="Closes this review now. No GitHub action — just removes it from your queue.">Skip</button>`;
+    if(r.jobId==='own-open-prs'){
+      return `<button class="btn primary" data-act="post-comment" data-tip="Queues the text below to be posted as a reply on this PR, once Live + this job's live-write are on.">Post comment</button>
+        <button class="btn" data-act="skip" data-tip="Closes this review now. No GitHub action — just removes it from your queue.">Skip</button>`;
+    }
+    return `<button class="btn primary" data-act="approve-pr" data-tip="Queues a GitHub 'Approve' review for this PR, once Live + this job's live-write are on.">Approve</button>
+      <button class="btn" data-act="post-comment" data-tip="Queues the text below to be posted as a PR review comment, once Live + this job's live-write are on.">Post comment</button>
+      <button class="btn" data-act="skip" data-tip="Closes this review now. No GitHub action — just removes it from your queue.">Skip</button>`;
   }
   function rowHtml(r){
     return `
       <div class="item" data-id="${r.id}">
         <div class="item-head">
           ${headFor(r)}
-          <span class="chip ${r.verdict||'ask'}" title="${r.verdict==='go'?'Ready as-is, no blocking issues':r.verdict==='fix'?'Needs a fix first, see the draft below':'Ambiguous, needs your call'}">${escapeHtml(r.verdict||'pending')}</span>
+          <span class="chip ${r.verdict||'ask'}" data-tip="${r.verdict==='go'?'Ready as-is, no blocking issues':r.verdict==='fix'?'Needs a fix first, see the draft below':'Ambiguous, needs your call'}">${escapeHtml(r.verdict||'pending')}</span>
         </div>
         <div class="item-meta">updated ${timeAgo(r.updatedAt)}</div>
         <div class="item-body">${escapeHtml(r.draftComments||'')}</div>
@@ -665,11 +676,14 @@ VIEWS.reviews = function(main){
     `;
   }
   function render(){
-    const prs = state.reviews.filter(r=>r.kind!=='work-item');
+    const prs = state.reviews.filter(r=>r.kind!=='work-item' && r.jobId!=='own-open-prs');
+    const owns = state.reviews.filter(r=>r.jobId==='own-open-prs');
     const wis = state.reviews.filter(r=>r.kind==='work-item');
     prSec.querySelector('summary').textContent = `Pull requests (${prs.length})`;
+    ownSec.querySelector('summary').textContent = `Own PRs (${owns.length})`;
     wiSec.querySelector('summary').textContent = `Work items (${wis.length})`;
     prList.innerHTML = prs.length ? prs.map(rowHtml).join('') : `<div class="empty">No open PR reviews.</div>`;
+    ownList.innerHTML = owns.length ? owns.map(rowHtml).join('') : `<div class="empty">Nothing needs you on your own PRs right now.</div>`;
     wiList.innerHTML = wis.length ? wis.map(rowHtml).join('') : `<div class="empty">No work-item reviews.</div>`;
   }
   wrap.addEventListener('click', async (e)=>{
