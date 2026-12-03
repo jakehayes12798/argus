@@ -502,10 +502,17 @@ VIEWS.overview = function(main){
 
     progList.innerHTML = needsAttention.length
       ? needsAttention.map(p => `
-          <div class="item"><div class="item-head">
-            <span class="item-title">${escapeHtml(p.name)}</span>
-            <span class="chip ${p.status}">${escapeHtml(p.status)}</span>
-          </div><div class="item-meta">checked ${timeAgo(p.lastCheckedAt)}${p.trippedThresholds?.length?' · '+escapeHtml(p.trippedThresholds.join(', ')):''}</div></div>
+          <details class="item">
+            <summary class="item-head" style="cursor:pointer;list-style:none">
+              <span class="item-title">${escapeHtml(p.name)}</span>
+              <span class="chip ${p.status}">${escapeHtml(p.status)}</span>
+            </summary>
+            <div class="item-meta">checked ${timeAgo(p.lastCheckedAt)}${p.trippedThresholds?.length?' · '+escapeHtml(p.trippedThresholds.join(', ')):''}</div>
+            <div class="item-body" style="margin-top:6px">
+              ${p.programType?`<div class="item-meta">Program type: ${escapeHtml(p.programType)}</div>`:''}
+              ${p.sampleError?`<pre style="white-space:pre-wrap;font-size:12px;margin-top:6px">${escapeHtml(p.sampleError)}</pre>`:p.status==='stuck'?'<div class="item-meta">No error — flagged by the 6h no-end-time threshold. Not one of the known always-on service types, so this is a real candidate for a hung run.</div>':'<div class="item-meta">No error sample recorded for this program.</div>'}
+            </div>
+          </details>
         `).join('')
       : `<div class="empty">Nothing needs attention — ${okCount} program${okCount===1?'':'s'} healthy.</div>`;
     if(needsAttention.length && okCount){

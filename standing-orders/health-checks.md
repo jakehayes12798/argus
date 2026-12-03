@@ -12,15 +12,15 @@ Pull every active program's id/name once (cheap, small table), and the recent ru
 
 - Flag if its latest run failed.
 - Flag if two of its last three runs failed (an active program with fewer than 3 runs in the window just gets checked against however many it has).
-- Flag if a run started more than 6 hours ago and has no end time.
+- Flag if a run started more than 6 hours ago and has no end time — **except** for a program whose `Program_Type` is a known always-on service (`API`, `ASP.NET`, `.NET MCP`, `blazor web app` — see `config/policies/program-health-scope.local.md` for how this was confirmed and why it's not just skipped generically). Those run one open-ended execution per process start by design; "no end time" there means nothing. Only check this threshold for other program types.
 
-That's the whole deterministic check — a status/duration comparison, nothing more. Write the result per program; don't phrase an explanation here. A program that genuinely never sets an end time (some do, by design) will look identical to a stuck one at this layer — that ambiguity belongs in Triage judgment below, not here.
+That's the whole deterministic check — a status/duration comparison, nothing more. Write the result per program; don't phrase an explanation here.
 
 ## Triage judgment (Daily Sweep reads this section)
 
 Depends on: `sql.prod`, plus whatever the deterministic section already flagged.
 
 - For each flag above that isn't a clean, recognized error code: say plainly what's known and what isn't — don't invent a root cause from a stack trace alone.
-- A "no end time" flag might just be a program that doesn't record completion normally rather than one that's stuck — say so as a real possibility rather than asserting it's hung.
+- The deterministic check already excludes known always-on service types from the "no end time" flag (see above) — but a flagged `C# Console`-type program with no end time could still be a legitimately long-running batch job rather than one that's hung. Say so as a real possibility rather than asserting it's hung.
 - Rank by apparent severity, not by volume.
 - Never create a ticket here — naming the likely cause is as far as this goes; a human decides whether it becomes work.
